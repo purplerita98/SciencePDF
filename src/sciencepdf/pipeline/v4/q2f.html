@@ -1,0 +1,543 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SciencePDF</title><style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;color:#182237;background:#eff2f8}header{background:#16253d;color:#fff;padding:20px}h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:#c7d4e9}main{max-width:1450px;margin:auto;padding:16px}.panel{background:white;border:1px solid #d7e0eb;border-radius:9px;padding:16px;margin-bottom:14px}h2{font-size:19px;margin:0 0 10px}h3{font-size:15px}label{display:block;margin:8px 0 4px;font-weight:600}input,select,button{font:inherit;padding:8px;border:1px solid #b9c8da;border-radius:5px}input{width:100%}button{cursor:pointer;background:#e8f0ff;color:#142b52}button:hover{background:#cadfff}button:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.row>div{flex:1;min-width:180px}.small{font-size:12px;color:#526680}.warn{padding:10px;border-left:4px solid #c78300;background:#fff5db}
+.pr-tier,.pr-proposed-parent{margin:.35rem 0;color:#c78300;font-weight:500}
+html[data-theme="dark"] .pr-tier,html[data-theme="dark"] .pr-proposed-parent{color:var(--q-warn-border)}.error{color:#a02020;white-space:pre-wrap}.ok{color:#17603a}.work{display:grid;grid-template-columns:minmax(300px,1fr) minmax(350px,1fr);gap:12px}.imgwrap{position:relative;line-height:0}.imgwrap img{width:100%;height:auto}.imgwrap svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.candidate{border:1px solid #e6ce96;background:#fffdf7;border-radius:6px;padding:9px;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f9;padding:10px;max-height:250px;overflow:auto;font-size:12px}table{border-collapse:collapse;margin:6px 0}td{border:1px solid #adbbcb;padding:5px;min-width:28px;text-align:center}details{margin:8px 0}a{color:#174eaa}#progress{white-space:pre-wrap} @media(max-width:800px){.work{grid-template-columns:1fr}}
+/* Q2F colour scheme: system, explicit light, or explicit dark. */
+:root{--q-bg:#eff2f8;--q-panel:#fff;--q-fg:#182237;--q-muted:#526680;--q-border:#d7e0eb;--q-control:#fff;--q-button:#e8f0ff;--q-button-fg:#142b52;--q-hover:#cadfff;--q-warn-bg:#fff5db;--q-warn-border:#c78300;--q-candidate:#fffdf7;--q-candidate-border:#e6ce96;--q-pre:#f3f6f9;--q-error:#a02020;--q-ok:#17603a;--q-link:#174eaa;color-scheme:light}
+html[data-theme="dark"]{--q-bg:#111923;--q-panel:#1b2735;--q-fg:#e5edf5;--q-muted:#b5c4d3;--q-border:#405369;--q-control:#26374a;--q-button:#304966;--q-button-fg:#f3f7ff;--q-hover:#41658a;--q-warn-bg:#46391c;--q-warn-border:#efbb50;--q-candidate:#332e21;--q-candidate-border:#a9874c;--q-pre:#15202d;--q-error:#ffadad;--q-ok:#95e3b6;--q-link:#a5c9ff;color-scheme:dark}
+@media(prefers-color-scheme:dark){html:not([data-theme="light"]):not([data-theme="dark"]){--q-bg:#111923;--q-panel:#1b2735;--q-fg:#e5edf5;--q-muted:#b5c4d3;--q-border:#405369;--q-control:#26374a;--q-button:#304966;--q-button-fg:#f3f7ff;--q-hover:#41658a;--q-warn-bg:#46391c;--q-warn-border:#efbb50;--q-candidate:#332e21;--q-candidate-border:#a9874c;--q-pre:#15202d;--q-error:#ffadad;--q-ok:#95e3b6;--q-link:#a5c9ff;color-scheme:dark}}
+input::placeholder{color:var(--q-muted);opacity:.9}body{color:var(--q-fg);background:var(--q-bg)}.panel{background:var(--q-panel);border-color:var(--q-border)}input,select,button{color:var(--q-fg);background:var(--q-control);border-color:var(--q-border)}button{background:var(--q-button);color:var(--q-button-fg)}button:hover{background:var(--q-hover)}.small{color:var(--q-muted)}.warn{background:var(--q-warn-bg);border-color:var(--q-warn-border)}.candidate{background:var(--q-candidate);border-color:var(--q-candidate-border)}pre{background:var(--q-pre);color:var(--q-fg)}.error{color:var(--q-error)}.ok{color:var(--q-ok)}a{color:var(--q-link)}td{border-color:var(--q-border)}header .theme-control{display:flex;align-items:center;gap:8px;margin-top:10px;color:#fff}header .theme-control label{margin:0;font-size:13px}header .theme-control select{min-width:110px}header .app-version{margin:8px 0 0;font-size:12px;color:#c7d4e9}
+</style>
+<style>.library-head,.book-title,.book-entry,.page-choice{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.library-head,.book-title{justify-content:space-between}.book-card{border:1px solid var(--q-border);border-radius:.6rem;padding:.85rem 1rem;margin:.65rem 0}.book-title h3{margin:0;font-size:1.2rem;overflow-wrap:anywhere}.book-author{margin:.25rem 0 .55rem}.book-count{font-weight:600}.book-card details{margin:.35rem 0}.book-card summary,#import-panel>summary{cursor:pointer;font-weight:600}.book-entry,.page-choice{border-top:1px solid var(--q-border);padding:.45rem 0}.book-labels label{display:block}.book-labels input{max-width:35rem}.book-card select{max-width:100%}.book-id{overflow-wrap:anywhere}.book-actions{display:flex;gap:.35rem;flex-wrap:wrap}.book-entry>span{flex:1 1 25rem}[hidden]{display:none!important}#editor-row{margin:12px 0;border:1px solid var(--q-border)}#editor-row input{width:100%}#editor-image{width:100%;display:block}#editor-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#integrated-editor{--serif:'Cambria Math',Cambria,serif}.math{font-family:var(--serif);line-height:1.5}.math .mvar{font-style:italic}.math.bad{border:1px dashed #d2a100}.dmath{display:block;margin:6px 0;text-align:center;font-family:var(--serif);overflow-x:auto}.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .18em}.frac>span:first-child{border-bottom:1px solid currentColor;padding:0 .3em}.frac>span:last-child{padding:0 .3em}.sqrt{border-top:1px solid currentColor;padding:0 .15em}table.mtable{border-collapse:collapse}table.mtable td,table.mtable th{border:1px solid;padding:3px 12px}#editor-table textarea{width:6em;min-height:3em}.math[data-math-source=unrenderable],.dmath.unrenderable{border:1px dashed #b3261e;background:#fff4f2;font-family:inherit;text-align:left}.math[data-math-source=unrenderable] code,.dmath.unrenderable code{font-family:ui-monospace,monospace}.dmath mjx-container{max-width:100%;overflow-x:auto;overflow-y:hidden}[data-math-engine=mathjax]::after{content:"MathJax";font:600 .6rem/1 ui-monospace,monospace;letter-spacing:.02em;vertical-align:super;margin-left:.25em;padding:0 .18em;border:1px solid currentColor;border-radius:.2em;opacity:.8;white-space:nowrap}</style></head><body><header><h1>SciencePDF</h1><p>Lokaler Workflow: Import · Seitenreview · Knowledge</p><p id="app-version" class="app-version" hidden></p><div class="theme-control"><label for="theme">Darstellung</label><select id="theme" aria-label="Farbschema"><option value="auto">System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></div></header><main>
+<section class="panel" id="library-panel"><div class="library-head"><h2>Bibliothek</h2><button id="refresh">Aktualisieren</button></div><p id="library-status" role="status"></p><div id="books"></div></section>
+<section class="panel"><details id="import-panel"><summary>PDF importieren oder Review-Arbeitskopie übernehmen</summary><p class="small">Originaldateien bleiben unverändert. Es wird nur der vorhandene PepperOCR-Endpunkt 127.0.0.1:8085 verwendet; die Anwendung startet keinen Modellserver.</p><label for="pdf">Vollständiger PDF-Pfad</label><div class="row"><div><input id="pdf" placeholder="D:\Bücher\Dokument.pdf"></div><button id="browse">PDF auswählen …</button></div><div class="row"><div><label for="pages">Physische Seiten</label><input id="pages" value="23-24" placeholder="z.B. 23-24,27"></div><button id="import">Import starten</button></div><p id="importError" class="error"></p><details><summary>Bereits geprüfte Projekt-Arbeitskopie übernehmen</summary><p class="small">Erstellt eine neue Kopie samt bestehenden Reviewereignissen. Es werden keine Freigaben erfunden oder alte Journale verändert.</p><label for="existing">Pfad der geprüften Arbeitskopie</label><div class="row"><div><input id="existing" placeholder="D:\Open-Webui\scientific-pdf-pipeline\ui-work\…"></div><button id="adopt">Arbeitskopie übernehmen</button></div></details><details id="job-log" hidden><summary>Auftragsprotokoll</summary><pre id="progress"></pre></details></details></section>
+<section class="panel" id="page-review" hidden>
+<style>#page-review input[type=checkbox],#pr-dialog input[type=checkbox]{width:auto;margin:0 .35rem 0 0;vertical-align:middle}#page-review .pr-actions label{display:inline-flex;align-items:center}#page-review .pr-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}#pr-original{position:sticky;top:0;align-self:start;display:flex;flex-direction:column;max-height:calc(100dvh - .45rem)}#pr-picture{position:relative}#pr-image{width:100%;display:block}#pr-svg{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:crosshair}#pr-svg rect{fill:#eeaa0033;stroke:#bf6900;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none}.pr-card{padding:.7rem;border:1px solid var(--q-border);margin-bottom:.5rem;overflow-wrap:anywhere}.pr-card.active{border:2px solid #3c85b6}.pr-card textarea{width:100%;min-height:6em}.pr-content{white-space:pre-wrap;overflow:auto;cursor:pointer}.pr-actions{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}#pr-progress{margin:.6rem 0}#pr-manage{margin:.5rem 0} @media(max-width:760px){#page-review .pr-split{gap:.4rem}#page-review .pr-heading{margin:.2em 0;font-size:clamp(1rem,calc(1.42rem - (var(--pr-level,1) - 1)*.09rem),1.42rem)}#page-review .pr-card[data-family="outline"] .pr-content,#page-review .pr-card[data-family="entry"] .pr-content{padding-inline-start:clamp(0rem,calc((var(--pr-level,1) - 1)*.7rem),3.5rem)}#page-review .pr-card[data-family="margin"] .pr-content{font-size:.9em}#page-review .pr-card{padding:.35rem}}</style>
+<style>
+.pr-candidates{border-top:1px solid var(--q-border);margin:.65rem 0;padding-top:.45rem}
+.pr-candidates h4{margin:.2rem 0}.pr-candidate-options{display:grid;gap:.35rem;margin:.5rem 0;max-height:10rem;overflow:auto}
+.pr-candidate-option{display:flex;justify-content:space-between;gap:.4rem;flex-wrap:wrap;text-align:left}
+.pr-candidate-option[aria-pressed=true]{outline:2px solid #3c85b6;outline-offset:-2px;background:var(--q-hover)}
+.pr-candidate-content{overflow:auto}.pr-candidate-content pre{margin:.35rem 0;max-height:10em;overflow:auto}
+.pr-candidates canvas{background:white;margin:.55rem 0;border:1px solid var(--q-border)}
+</style>
+<style>
+.math-stack,.math-inference{display:inline-grid;vertical-align:middle;text-align:center;gap:.08em;white-space:nowrap;padding:0 .14em}
+.math-inference{position:relative;grid-template-columns:auto auto;column-gap:.24em}
+.math-premises,.math-conclusion{grid-column:1}.math-conclusion{border-top:1px solid currentColor}
+.math-rule-label{grid-column:2;grid-row:2;transform:translateY(-.55em)}
+.pr-layout svg{display:block;margin:.4rem 0;max-width:100%;max-height:17rem}.pr-layout pre{white-space:pre-wrap}
+</style>
+<style>
+.pr-state{font-weight:650;margin-inline-start:.55rem;display:inline-block}
+.pr-state[data-review="approved"]{color:var(--q-ok)}
+.pr-state[data-review="proposed"]{color:var(--q-review-yellow,#765000);background:var(--q-warn-bg);padding-inline:.2em}
+.pr-state[data-review="confirmed"]{color:var(--q-review-yellow,#765000);background:var(--q-warn-bg);padding-inline:.2em;outline:1px dashed currentColor}
+.pr-state[data-review="revoked"],.pr-state[data-review="conflict"]{color:var(--q-error)}
+.pr-state[data-review="deferred"]{color:var(--q-muted,#555)}
+.pr-state[data-review="pending"]{color:var(--q-error)}
+html[data-theme="dark"]{--q-review-yellow:#ffd166}
+@media(prefers-color-scheme:dark){html:not([data-theme="light"]):not([data-theme="dark"]){--q-review-yellow:#ffd166}}
+#pr-original>h3{margin:.35rem 0}#pr-original>h3,#pr-original>.pr-actions,#pr-source,#pr-messages,#pr-dialog-slot{flex:none}
+#pr-source{margin:.3rem 0;overflow-wrap:anywhere}
+#pr-viewport{min-height:0;max-height:70dvh;overflow:auto}
+#pr-messages{padding:.3rem .55rem;margin-top:.35rem;border:1px solid var(--q-border);background:var(--q-panel);font-size:.9rem}
+#pr-status{margin:.15rem 0 0;min-height:1.25em;max-height:16dvh;overflow:auto;overflow-wrap:anywhere}
+#pr-status:empty::before{content:'Keine Meldungen';color:var(--q-muted)}
+#pr-dialog-slot:has(#pr-dialog[open]){height:min(49dvh,28rem);margin-top:.35rem}
+#pr-dialog{position:fixed;inset:var(--pr-dock-top,auto) auto auto var(--pr-dock-left,0px);margin:0;width:var(--pr-dock-width,100%);height:var(--pr-dock-height,min(49dvh,28rem));max-width:none;max-height:100dvh;box-sizing:border-box;padding:.6rem;border:1px solid var(--q-border);background:var(--q-panel);color:var(--q-fg);overflow:auto}
+#pr-dialog[open]{display:flex;flex-direction:column}
+#pr-dialog::backdrop{background:rgb(0 0 0 / 15%)}
+#pr-dialog h3{margin:.2rem 0;flex:none}
+#pr-confirm-items{overflow:auto;min-height:3rem;flex:1 1 auto;margin:.25rem 0;padding-inline-start:1.5em}
+.pr-dialog-controls{flex:none}.pr-dialog-controls p{margin:.25rem 0}
+/* Hierarchie als Text + Einrueckung, nicht als Farbe (Aufgabe/Teilaufgabe/Listeneintrag). */
+.pr-parent{margin:.15rem 0 .15rem 1.15rem;padding-inline-start:.45rem;border-inline-start:2px solid var(--q-border);overflow-wrap:anywhere}
+.pr-edit-status:empty{display:none}
+.pr-edit .pr-required{font-weight:400}
+.diag-banner{position:sticky;top:0;z-index:20;display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 .7rem;padding:.6rem .75rem;border:2px solid var(--q-warn-border);border-radius:6px;background:var(--q-warn-bg);color:var(--q-fg)}
+.diag-banner p{margin:0;font-weight:650}
+.diag-banner button{flex:none}
+</style>
+<h2>Seitenreview</h2><div class="pr-actions"><button id="pr-prev">← Vorherige Seite</button><label for="pr-page">PDF-Seite</label><select id="pr-page"></select><button id="pr-next">Nächste Seite →</button><button id="pr-unchecked">Nächste ungeprüfte Einheit</button><button id="pr-legacy" aria-expanded="false" aria-controls="comparison-panel">Diagnose (nur lesend)</button></div>
+<p id="pr-progress"></p><p id="pr-risk" class="small"></p><p class="small">Prüfzeit wird bei gespeicherten Aktionen erfasst. Keine Zeitwertung ohne Speicherung; Hintergrund und Leerlauf nach 60 s zählen nicht als aktiv.</p>
+<div class="pr-split"><div id="pr-original"><h3>Originalseite</h3><div class="pr-actions" aria-label="Originalansicht"><button id="pr-zoom-out" aria-label="Verkleinern">−</button><button id="pr-zoom-fit">Seitenbreite</button><button id="pr-zoom-in" aria-label="Vergrößern">+</button><output id="pr-zoom" aria-live="polite">100 %</output><button id="pr-center">Zur Region</button></div><p id="pr-source" class="small" aria-live="polite"></p><div id="pr-viewport" tabindex="0" aria-label="Scrollbares Original"><div id="pr-picture"><img id="pr-image" alt="Originalseite"><svg id="pr-svg" aria-label="Originalregion markieren"></svg></div></div><div id="pr-messages"><strong>Meldungen</strong><p id="pr-status" role="status"></p></div><div id="pr-dialog-slot"><dialog id="pr-dialog" aria-labelledby="pr-dialog-title"><h3 id="pr-dialog-title">Persönliche Freigabe</h3><ol id="pr-confirm-items"></ol><div class="pr-dialog-controls"><label for="pr-confirm-actor">Name / Kennung</label><input id="pr-confirm-actor" maxlength="128" autocomplete="name" aria-describedby="pr-dialog-status"><label><input type="checkbox" id="pr-confirm-check" aria-describedby="pr-dialog-status"> Ich habe jede aufgeführte Einheit und ihre markierte Originalregion persönlich geprüft.</label><p id="pr-dialog-status" role="alert"></p><div class="pr-actions"><button id="pr-confirm">Verbindlich freigeben</button><button id="pr-cancel">Abbrechen</button><button id="pr-reload" hidden>Seite neu laden</button></div></div></dialog></div></div><div><h3>Rekonstruierter Seiteninhalt</h3><div id="pr-manage"><label for="pr-actor">Name / Kennung</label><input id="pr-actor" maxlength="128" autocomplete="name" aria-describedby="pr-actor-error"><p id="pr-actor-error" class="error" role="alert"></p><button id="pr-add">Einheit am Seitenende ergänzen</button><button id="pr-batch">Auswahl persönlich freigeben (0)</button></div><div id="pr-units"></div><details><summary>Unveränderten OCR-Entwurf anzeigen</summary><pre id="pr-raw"></pre></details></div></div>
+<dialog id="pr-joint-dialog" aria-labelledby="pr-joint-title" style="max-width:min(980px,95vw);max-height:90vh;overflow:auto;color:var(--q-fg);background:var(--q-panel);border:1px solid var(--q-border);border-radius:10px">
+<h3 id="pr-joint-title">Gemeinsame Korrektur zusammengehöriger Einheiten</h3>
+<p class="small">Jede Änderung wird als eigene Korrektur gespeichert. Keine Einheit wird gelöscht; Quellenregionen und bisherige Korrekturhistorie bleiben erhalten. Freigaben werden für geänderte Einheiten zurückgesetzt.</p>
+<div id="pr-joint-units"></div>
+<div class="pr-actions"><label for="pr-joint-other">Weitere Einheit</label><select id="pr-joint-other"></select><button id="pr-joint-add">Hinzufügen</button></div>
+<label for="pr-joint-actor">Name / Kennung</label><input id="pr-joint-actor" maxlength="128" autocomplete="name">
+<p id="pr-joint-preview" class="small"></p>
+<p id="pr-joint-status" role="alert"></p>
+<div class="pr-actions"><button id="pr-joint-save">Gemeinsam speichern (keine Freigabe)</button><button id="pr-joint-cancel">Abbrechen</button></div>
+</dialog>
+</section>
+<section class="panel" id="comparison-panel" hidden><h2>Quellenvergleich (lesende Diagnose)</h2><div id="diag-banner" class="diag-banner" role="note" aria-live="polite" tabindex="-1"><p>Diagnose – nur lesend. Bearbeitung und Freigabe nur im Seitenreview.</p><button id="diag-back">Zurück zum Seitenreview</button></div><p class="warn">Kandidaten sind <strong>unbestätigt</strong>. Ähnliche Texte oder Tabellen belegen keine richtige Originalregion. Freigaben erfolgen nur persönlich im Seitenreview.</p><div class="row"><div><label for="page">Seite</label><select id="page"></select></div><div><label for="node">Einheit (Rolle / technischer Typ)</label><select id="node"></select></div><button id="compare">Vergleichen</button><button id="review" title="Der schreibfähige Altbestand ist in der lesenden Diagnose gesperrt.">Gruppenübersicht (Altbestand) · in der Diagnose gesperrt</button></div><p id="reviewlink"></p><p id="compare-status" class="small" role="status"></p><div class="work"><div><p id="selectedBox" class="small">Keine Markierung</p><div class="imgwrap"><img id="image" alt="Gebundene Originalseite"><svg id="overlay" viewBox="0 0 1099 1666" preserveAspectRatio="none"></svg></div></div><div id="comparison"><p class="small">Arbeitskopie und Knoten auswählen.</p></div></div></section>
+<section class="panel" id="integrated-editor" hidden><h2>Integrierter Review-Editor</h2><p class="small" id="editor-readonly-note">Nur lesend: Speichern, Regionsänderung, Zeilen einfügen und Freigabe sind in der Diagnose deaktiviert. Arbeitsweg ist das Seitenreview.</p><p class="warn">Korrekturen werden getrennt vom Roh-OCR gespeichert und setzen eine bestehende Freigabe zurück. Die anschließende Freigabe von Inhalt und Region erfolgt ausdrücklich im Prüfdialog.</p><button id="editor-load">Einheit laden</button><p id="editor-state" class="small"></p><label for="editor-actor">Name / Kennung</label><input id="editor-actor"><label for="editor-text">Vollständiger Gruppeninhalt / LaTeX / Tabellenquelltext</label><textarea id="editor-text" style="width:100%;min-height:130px;font:inherit;background:var(--q-control);color:var(--q-fg)"></textarea><div id="editor-formula-preview"></div><div id="editor-table"></div><fieldset id="editor-row" hidden><legend>Tabellenzeile einfügen</legend><p class="small">Nur Text, keine Spaltenänderung. Speichern ist keine Freigabe.</p><label for="editor-position">Position der neuen Zeile</label><select id="editor-position"></select><div class="row" id="editor-cells"></div><button id="editor-insert">Zeile speichern</button></fieldset><button id="editor-save">Korrektur speichern</button><p id="editor-result" role="status"></p><div id="editor-evidence" class="work" hidden><div><p id="editor-source-state" class="small"></p><div class="imgwrap"><img id="editor-image" alt="Gebundene Originalseite der Korrektur"><svg id="editor-overlay" aria-hidden="true"></svg></div></div><div><p class="small">Region als Pixelkoordinaten erfassen. Angebotene Vorschläge, Hüllen, Teilboxen und historische Regionen sind nur Orientierung; prüfbar ist ausschließlich eine selbst aufgezogene oder selbst eingegebene Region.</p><label for="editor-box">Region (x1, y1, x2, y2)</label><input id="editor-box" placeholder="x1, y1, x2, y2"><button id="editor-use-region" hidden>Historische Koordinaten als Vorschlag übernehmen</button><button id="editor-map" disabled>Region ohne Freigabe speichern</button><button id="editor-preview">Region und aktuellen Inhalt persönlich prüfen</button></div></div><details id="editor-history-panel"><summary>Korrekturhistorie</summary><div id="editor-history"></div></details><p class="small">Region: im Originalbild ein Rechteck aufziehen, dann mit den Pfeiltasten verschieben; Shift + Pfeiltaste ändert die Größe. Pfeiltasten auf einem Vorschlag verschieben nur die Anzeige und erzeugen keine prüfbare Region. Die Vorschau zeigt die tatsächlich zu bestätigende Region.</p><button id="editor-region">Gezogene Region prüfen</button></section>
+<section class="panel" id="knowledge-panel" hidden><h2>Quellengebundenes Knowledge</h2><p class="small">Synchronisiert den Reviewstand versioniert. Nur menschlich bestätigte Quellen mit gebundener Region werden angezeigt. Offene Hinweise bleiben Teil des Ergebnisses.</p><div class="row"><div><label for="query">Suchtext</label><input id="query" placeholder="Wort oder Textteil"></div><button id="search">Verifiziert suchen</button><div><label for="unit">Unit-ID</label><input id="unit" placeholder="p000023/d0009"></div><button id="source">Quelle abrufen</button></div><div id="knowledge"></div></section><dialog id="review-dialog" style="max-width:min(1000px,95vw);max-height:90vh;overflow:auto;color:var(--q-fg);background:var(--q-panel);border:1px solid var(--q-border);border-radius:10px"><h2>Region und vollständige Gruppe prüfen</h2><p class="warn">Du prüfst persönlich Original und sämtliche Inhalte. Die Freigabe gilt für die Gruppe; sie ist kein separater Zell- oder Formelnachweis.</p><div id="review-preview"></div><label for="review-actor">Dein Name / Kennung</label><input id="review-actor" autocomplete="name"><p><label><input id="review-check" type="checkbox" style="width:auto"> Ich habe die markierte Region und den vollständigen Gruppeninhalt am Original geprüft und bestätige beides.</label></p><p id="review-status" class="error" role="status"></p><div class="row"><button id="review-confirm">Region zuordnen und Gruppe freigeben</button><button id="review-next" hidden>Nächste offene Gruppe</button><button id="review-cancel">Schließen / Abbrechen</button></div></dialog></main>
+<script src="/math-render.js"></script>
+<script>
+'use strict';let token='',run=null,timer=null;const $=id=>document.getElementById(id);const el=(t,s,c)=>{let e=document.createElement(t);if(s!==undefined)e.textContent=String(s);if(c)e.className=c;return e};
+const THEME_KEY='sciencepdf-app-theme';
+const renderForEditor=(window.SPDFMath&&window.SPDFMath.render)||function(node){const pre=document.createElement('pre');pre.textContent=String((node||{}).text||'');pre.setAttribute('data-math-engine','native');pre.setAttribute('data-math-source','unrenderable');pre.title='Renderer /math-render.js nicht geladen – Rohtext unverändert angezeigt.';return pre;};
+function applyTheme(value){const mode=['auto','light','dark'].includes(value)?value:'auto';if(mode==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=mode;$('theme').value=mode;try{localStorage.setItem(THEME_KEY,mode)}catch(e){}return mode}
+let savedTheme='auto';try{savedTheme=localStorage.getItem(THEME_KEY)||'auto'}catch(e){}applyTheme(savedTheme);$('theme').addEventListener('change',()=>applyTheme($('theme').value));
+const diagMessage='Diagnose – nur lesend. Bearbeitung und Freigabe nur im Seitenreview.';
+// C2: Die Einzelansicht ist nur noch lesende Diagnose; Schreiben und Freigeben nur im Seitenreview.
+const diagWritePaths=new Set(['/api/editor/correct','/api/editor/insert-row','/api/editor/region','/api/q2g/preview','/api/q2g/confirm','/api/page-edit','/api/page-batch','/api/adopt','/api/import','/api/resume','/api/book-labels','/api/review']);
+const diagControlIds=['editor-save','editor-map','editor-region','editor-preview','editor-insert','editor-text','editor-actor','editor-box','editor-use-region','adopt','import','review','review-confirm','review-check','review-actor'];
+var diagMode=false;
+// Der Lesemodus haengt am ZUSTAND der Panels, nicht nur an einem Flag: jeder Oeffnungsweg ist gesperrt.
+function diagPanelVisible(){return !$('comparison-panel').hidden||!$('integrated-editor').hidden}
+function diagnosticsReadOnly(){return diagMode||diagPanelVisible()}
+function diagWriteNodes(){
+ const nodes=[];
+ for(const id of diagControlIds){const node=$(id);if(node)nodes.push(node)}
+ for(const node of document.querySelectorAll('[data-write]'))if(!nodes.includes(node))nodes.push(node);
+ return nodes;
+}
+function lockDiagnosticsNode(node){
+ if(!node)return;
+ if(node.dataset.diagPrev===undefined){
+  node.dataset.diagPrev=node.disabled?'1':'0';
+  node.dataset.diagTitleSet=node.hasAttribute('title')?'1':'0';
+  node.dataset.diagTitleText=node.getAttribute('title')||'';
+ }
+ node.disabled=true;node.title=diagMessage;
+}
+function unlockDiagnosticsNode(node){
+ if(!node||node.dataset.diagPrev===undefined)return;
+ node.disabled=node.dataset.diagPrev==='1';
+ if(node.dataset.diagTitleSet==='1')node.setAttribute('title',node.dataset.diagTitleText||'');
+ else node.removeAttribute('title');
+ delete node.dataset.diagPrev;delete node.dataset.diagTitleSet;delete node.dataset.diagTitleText;
+}
+// Einziger Weg in die Einzelansicht. Kein direkter Unhide mehr an anderer Stelle.
+function openDiagnostics(){
+ diagMode=true;document.body.dataset.mode='diagnose';
+ for(const node of diagWriteNodes())lockDiagnosticsNode(node);
+ $('page-review').hidden=true;$('comparison-panel').hidden=false;$('integrated-editor').hidden=false;
+ $('diag-banner').hidden=false;$('pr-legacy').setAttribute('aria-expanded','true');
+ try{$('diag-banner').focus({preventScroll:true})}catch(e){}
+}
+function closeDiagnostics(restoreFocus=true){
+ const wasActive=diagMode||diagPanelVisible();
+ for(const node of diagWriteNodes())unlockDiagnosticsNode(node);
+ for(const node of document.querySelectorAll('[data-diag-prev]'))unlockDiagnosticsNode(node);
+ diagMode=false;document.body.dataset.mode='review';
+ $('comparison-panel').hidden=true;$('integrated-editor').hidden=true;
+ $('diag-banner').hidden=true;$('pr-legacy').setAttribute('aria-expanded','false');
+ $('page-review').hidden=false;
+ if(wasActive&&restoreFocus)try{$('pr-legacy').focus({preventScroll:true})}catch(e){}
+ return wasActive;
+}
+// Rueckweg funktioniert immer, wenn die Einzelansicht sichtbar ist - unabhaengig vom Flag.
+$('diag-back').onclick=()=>{
+ if(!diagPanelVisible())return;
+ const entry=activeEntry,page=$('page').value;
+ closeDiagnostics();
+ returnToPageReview(entry,page).catch(e=>showError(e,'compare-status'));
+};
+function diagButton(node){if(node&&diagnosticsReadOnly()){node.disabled=true;node.title=diagMessage}return node}
+async function api(path,data){if(data!==undefined&&diagnosticsReadOnly()&&diagWritePaths.has(path))throw Error(diagMessage+' Keine Anfrage gesendet.');let opt=data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:JSON.stringify(data)};let r=await fetch(path,opt),v=await r.json();if(!r.ok)throw Object.assign(Error((typeof v==='string'?v:v&&v.error)||'Anfrage fehlgeschlagen'),{status:r.status});return v}
+function showError(e,where='importError'){$(where).textContent=e.message||String(e)}function buttonsOn(on){for(const x of ['compare','review','search','source'])$(x).disabled=!on||(x==='review'&&diagnosticsReadOnly())}
+let currentLibrary=null,libraryLoad=0,openGeneration=0,activeEntry=null;
+const displayRanges=r=>r.map(([lo,hi])=>lo===hi?String(lo):lo+'–'+hi).join(', ');
+const jobState=status=>({ready:'Bereit',completed:'Bereit',running:'Läuft',interrupted:'Unterbrochen',partial:'Teilweise importiert',waiting:'Wartet',processing:'In Verarbeitung',failed:'Fehlgeschlagen',unknown:'Unbekannt'})[status]||status;
+function dateOf(ns){return Number.isFinite(ns)?new Date(ns/1e6).toLocaleString('de-DE'):'Datum unbekannt'}
+function entryLabel(e){return [e.adopted||e.standalone?'Review-Arbeitskopie':'Importauftrag',jobState(e.status),displayRanges(e.ranges)||(e.requested?'angefragt: '+e.requested:'keine importierten Seiten'),e.review?e.review.approved+'/'+e.review.total+' Einheiten persönlich freigegeben'+(e.review.unavailable?' · '+e.review.unavailable+' Seite(n) nicht auswertbar':''):'kein Review',dateOf(e.created_ns),e.id.slice(0,8)].join(' · ')}
+async function loadLibrary(){const id=++libraryLoad,x=await api('/api/library');if(id!==libraryLoad)return;if(JSON.stringify(x)===JSON.stringify(currentLibrary))return;currentLibrary=x;renderLibrary(x)}
+function details(summary,id,open){const d=el('details');d.id=id;d.open=open.has(id);d.append(el('summary',summary));return d}
+function button(name,fn){const b=el('button',name);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(e=>showError(e,'library-status'));return b}
+// Bibliotheks-Schreibwege: in der Diagnose gesperrt, Zustand wird beim Austritt exakt zurueckgegeben.
+function writeButton(name,key,fn){const b=button(name,fn);b.dataset.write=key;if(diagnosticsReadOnly())lockDiagnosticsNode(b);return b}
+function renderLibrary(x){
+ const holder=$('books'),open=new Set([...holder.querySelectorAll('details[open]')].map(d=>d.id)),cards=[];
+ const draft=new Map([...holder.querySelectorAll('input[data-dirty]')].map(input=>[input.id,input.value]));
+ const choices=new Map([...holder.querySelectorAll('.page-choice select')].map(sel=>[sel.id,sel.value]));
+ const focus=holder.contains(document.activeElement)?document.activeElement.id:null;
+ for(const b of x.books){
+  const id=b.sha256,c=el('article',undefined,'book-card');c.dataset.book=id;
+  const header=el('div',undefined,'book-title');header.append(el('h3',b.title),el('span',b.page_count+' importierte PDF-Seiten','book-count'));
+  c.append(header,el('p',b.author,'book-author'));
+  if(b.failed_pages?.length||b.processing_pages?.length)c.append(el('p',[b.failed_pages.length?'Fehlgeschlagen: '+b.failed_pages.join(', '):'',b.processing_pages.length?'In Verarbeitung: '+b.processing_pages.join(', '):''].filter(Boolean).join(' · '),'small'));
+  if(x.books.some(other=>other!==b && other.title.toLowerCase()===b.title.toLowerCase()))c.append(el('p','PDF-Version · '+id.slice(0,12),'small book-id'));
+  const pages=details('Importierte Seiten'+(b.ranges.length?' · '+displayRanges(b.ranges):' · keine'), 'pages-'+id,open);
+  for(const n of Object.keys(b.page_entries).sort((a,b)=>a-b)){
+   const row=el('div',undefined,'page-choice');row.append(el('strong','PDF-Seite '+n));
+   const entries=b.page_entries[n].map(eid=>b.entries.find(e=>e.id===eid));
+   const sel=el('select');sel.id='copy-'+id+'-'+n;sel.setAttribute('aria-label','Arbeitskopie für PDF-Seite '+n);
+   for(const e of entries){const option=el('option',entryLabel(e));option.value=e.id;sel.append(option)}
+   if(entries.some(e=>e.id===choices.get(sel.id)))sel.value=choices.get(sel.id);else if(entries.some(e=>e.id===activeEntry?.id))sel.value=activeEntry.id;
+   row.append(sel,button('Quellenvergleich',()=>openEntry(entries.find(e=>e.id===sel.value),Number(n),'compare')),button('Seitenreview',()=>openEntry(entries.find(e=>e.id===sel.value),Number(n),'page')));
+   pages.append(row);
+  }
+  const entries=details('Aufträge und Arbeitskopien · '+b.entries.length,'entries-'+id,open);
+  for(const e of b.entries)entries.append(renderEntry(e,draft));
+  const meta=details('Metadaten und PDF-Version','meta-'+id,open),labels=el('div',undefined,'book-labels');
+  meta.append(el('p','PDF-SHA-256: '+id,'small book-id'));
+  const fields=['title','author'].map((key,i)=>{const label=el('label',i?'Autor':'Titel');const input=el('input');input.maxLength=240;input.value=b.manual[key]||'';input.placeholder=b[key];input.id=key+'-'+id;if(draft.has(input.id)){input.value=draft.get(input.id);input.dataset.dirty=''}input.oninput=()=>{input.dataset.dirty=''};label.htmlFor=input.id;labels.append(label,input);return input});
+  labels.append(el('p','Leere Felder verwenden wieder PDF- oder Projektmetadaten.','small'),writeButton('Metadaten speichern','meta:'+id,async()=>{await api('/api/book-labels',{sha256:id,title:fields[0].value,author:fields[1].value});for(const input of fields)delete input.dataset.dirty;await loadLibrary();$('library-status').textContent='Buchmetadaten gespeichert.'}));
+  meta.append(labels);c.append(pages,entries,meta);cards.push(c);
+ }
+ if(x.unassigned.length){const unknown=details('Nicht zuordenbare Aufträge · '+x.unassigned.length,'unassigned',open);for(const e of x.unassigned)unknown.append(renderEntry(e));cards.push(unknown)}
+ if(!cards.length)cards.push(el('p','Noch keine Bücher vorhanden. PDF importieren oder einen vorhandenen Reviewstand übernehmen.','small'));
+ holder.replaceChildren(...cards);if(focus)document.getElementById(focus)?.focus({preventScroll:true});
+}
+function renderEntry(e,draft=new Map()){
+ const row=el('div',undefined,'book-entry'),text=el('span',entryLabel(e));row.dataset.entry=e.id;text.title=e.id+' · '+(e.pdf||'');row.append(text);
+ if(e.warning)row.append(el('span',e.warning,'error'));
+ if(e.run_id)row.append(button('Arbeitskopie öffnen',()=>openEntry(e)));
+ if(!e.standalone)row.append(button('Protokoll',()=>showProgress(e.id)));
+ if(e.error)row.append(el('span',e.error,'error'));
+ if(e.page_states){
+  const states=Object.entries(e.page_states),counts=k=>states.filter(([,s])=>s.status===k).length;
+  const progress=el('div',undefined,'small');progress.style.flexBasis='100%';
+  progress.append(el('p',counts('imported')+'/'+states.length+' importiert (nicht automatisch verifiziert) · '+counts('failed')+' fehlgeschlagen · '+counts('waiting')+' wartend · '+counts('processing')+' in Verarbeitung'));
+  const failures=states.filter(([,s])=>s.status==='failed');
+  const active=states.filter(([,s])=>s.status==='processing');
+  if(active.length)progress.append(el('p','In Verarbeitung: '+active.map(([n])=>n).join(', ')));
+  if(failures.length){const list=el('ul');for(const [n,s] of failures)list.append(el('li','PDF-Seite '+n+': '+s.error));progress.append(list)}
+  if(e.status!=='running'&&(failures.length||counts('waiting'))){
+   const box=el('div',undefined,'book-actions'),temp=el('input'),tokens=el('input'),page=el('select');
+   temp.type=tokens.type='number';temp.min=0;temp.max=1;temp.step=.05;tokens.min=128;tokens.max=8192;
+   temp.placeholder='Temperatur';tokens.placeholder='Ausgabetoken';
+   for(const [input,name] of [[temp,'Temperatur (optional)'],[tokens,'Ausgabetoken (optional)']]){input.id=name.split(' ')[0]+'-'+e.id;input.setAttribute('aria-label',name);if(draft.has(input.id)){input.value=draft.get(input.id);input.dataset.dirty=''}input.oninput=()=>{input.dataset.dirty=''};box.append(input)}
+   const send=async retry=>{const manual=temp.value===''&&tokens.value===''?null:{temperature:Number(temp.value),max_tokens:Number(tokens.value)};
+    if(manual&&(temp.value===''||tokens.value===''||!temp.checkValidity()||!tokens.checkValidity()))throw Error('Temperatur und Tokenlimit gültig angeben.');
+    await api('/api/resume',{id:e.id,retry,manual});delete temp.dataset.dirty;delete tokens.dataset.dirty;await loadLibrary();schedulePoll()};
+   if(failures.length){page.setAttribute('aria-label','Fehlgeschlagene PDF-Seite');for(const [n] of failures){const option=el('option','Seite '+n);option.value=n;page.append(option)}
+    box.append(page,writeButton('Seite erneut importieren','resume:'+e.id+':page',()=>send([Number(page.value)])),writeButton('Alle Fehler erneut importieren','resume:'+e.id+':all',()=>send(failures.map(([n])=>Number(n)))));}
+   if(counts('waiting'))box.append(writeButton('Offene Seiten fortsetzen','resume:'+e.id+':waiting',()=>send(null)));
+   progress.append(box);
+  }
+  row.append(progress);
+ }else if(!e.run_id&&['failed','interrupted'].includes(e.status)){
+  row.append(writeButton('Vorhandene Seiten wiederherstellen','resume:'+e.id+':recover',async()=>{await api('/api/resume',{id:e.id,recover_only:true});await loadLibrary();schedulePoll()}));
+  row.append(writeButton('Import fortsetzen','resume:'+e.id+':continue',async()=>{await api('/api/resume',{id:e.id});await loadLibrary();schedulePoll()}));
+ }
+ return row;
+}
+async function showProgress(id){const x=await api('/api/job?id='+encodeURIComponent(id));$('import-panel').open=true;$('job-log').hidden=false;$('job-log').open=true;$('progress').textContent=JSON.stringify(x.job,null,2)+'\n\n'+x.log;$('job-log').scrollIntoView({block:'nearest'})}
+function schedulePoll(){clearTimeout(timer);timer=setTimeout(async()=>{try{const x=await api('/api/jobs');await loadLibrary();if(x.jobs.some(j=>j.status==='running'))schedulePoll()}catch(e){showError(e,'library-status')}},3000)}
+$('refresh').onclick=()=>loadLibrary().catch(e=>showError(e,'library-status'));
+$('browse').onclick=async()=>{try{const x=await api('/api/browse',{});if(x.pdf)$('pdf').value=x.pdf}catch(e){showError(e)}};
+$('adopt').onclick=async()=>{if(diagnosticsReadOnly()){$('importError').textContent=diagMessage;return}try{$('importError').textContent='';const j=await api('/api/adopt',{source:$('existing').value});await loadLibrary();const book=currentLibrary.books.find(b=>b.entries.some(e=>e.id===j.id));if(book){$('entries-'+book.sha256).open=true;$('entries-'+book.sha256).scrollIntoView({block:'center'})}}catch(e){showError(e)}};
+$('import').onclick=async()=>{if(diagnosticsReadOnly()){$('importError').textContent=diagMessage;return}try{$('importError').textContent='';const j=await api('/api/import',{pdf:$('pdf').value,pages:$('pages').value});await loadLibrary();await showProgress(j.id);schedulePoll()}catch(e){showError(e)}};
+async function openEntry(e,physical,target){
+ if(prBusy||reviewSaving||$('pr-dialog').open)return;
+ if(prEdit&&!confirm('Ungespeicherte Bearbeitung verwerfen?'))return;
+ if(editorBusy||$('review-dialog').open)throw Error('Zuerst den laufenden Vorgang abschließen.');
+ if(editorView&&editorKey===currentKey()&&$('editor-text').value!==editorInitialText&&!confirm('Ungespeicherte Korrektur verwerfen?'))return;
+ const fromDiagnostics=diagMode||diagPanelVisible();
+ if(fromDiagnostics)closeDiagnostics(false);
+ prEdit=null;++prSeq;prClock=null;prReady=false;$('page-review').hidden=true;paintRegion();
+ const generation=++openGeneration;
+ entryLoading=true;clearSelection('Arbeitskopie wird geladen. Freigabe gesperrt.');
+ let data;
+ try{data=await api('/api/pages?run='+encodeURIComponent(e.run_id));}
+ finally{if(generation===openGeneration)entryLoading=false;}
+ if(generation!==openGeneration)return;
+ if(!data.pages.length)throw Error('Arbeitskopie enthält keine Seiten.');
+ const selected=physical===undefined?data.pages[0]:data.pages.find(p=>Number(p.id.slice(1))===physical);
+ if(!selected)throw Error('Seite in dieser Arbeitskopie nicht verfügbar.');
+ run=e.run_id;activeEntry=e;editorKey='';++editorGeneration;++previewGeneration;pendingPreview=null;
+ if($('review-dialog').open)$('review-dialog').close();
+ $('comparison').replaceChildren(el('p','Arbeitskopie '+e.id.slice(0,8)+' · PDF-Seite '+Number(selected.id.slice(1)),'small'));
+ $('knowledge').replaceChildren();$('image').removeAttribute('src');$('overlay').replaceChildren();$('selectedBox').textContent='Keine Markierung';chosenBox=null;chosenBoxKey='';chosenBoxOrigin=null;drawnBox=null;drawnBoxKey='';
+ $('editor-state').textContent='';$('editor-result').textContent='';$('editor-text').value='';$('editor-formula-preview').replaceChildren();$('editor-table').replaceChildren();$('editor-row').hidden=true;$('editor-evidence').hidden=true;$('editor-history').replaceChildren();
+ $('knowledge-panel').hidden=false;$('comparison-panel').hidden=true;$('integrated-editor').hidden=true;
+ $('page').replaceChildren(...data.pages.map(p=>{const o=el('option','PDF-Seite '+Number(p.id.slice(1)));o.value=p.id;return o}));
+ $('page').dataset.pages=JSON.stringify(data.pages);$('page').value=selected.id;fillNodes();buttonsOn(!!$('node').value);
+ if(target==='compare'||target==='editor'){
+  openDiagnostics();
+  $(target==='editor'?'integrated-editor':'comparison-panel').scrollIntoView({block:'start'});
+  await updateComparison(true);
+ }else{await openPageReview(e,selected.id);if(fromDiagnostics)try{$('pr-legacy').focus({preventScroll:true})}catch(_e){}}
+}
+function fillNodes(preferred=''){
+ const p=JSON.parse($('page').dataset.pages||'[]').find(x=>x.id===$('page').value);
+ // Semantic role first, technical node kind kept as explicit diagnostic information.
+ $('node').replaceChildren(...(p?.groups||[]).filter(g=>compareKinds.has(g.kind)).map(g=>{const role=g.role_label?(g.role_label+' · Typ '+g.kind):('ohne semantische Rolle · technischer Typ '+g.kind);const o=el('option',g.id+' · '+role+' · '+g.state);o.value=g.id;return o}));
+ if([...$('node').options].some(o=>o.value===preferred))$('node').value=preferred;
+ $('unit').value=$('page').value+'/'+$('node').value;
+}
+$('page').onchange=()=>{fillNodes();void selectionChanged()};$('node').onchange=()=>void selectionChanged();
+function matrix(rows){let t=el('table');for(const row of rows){let tr=el('tr');for(const v of row)tr.append(el('td',v===''?'∅':v));t.append(tr)}return t}
+// Zwei getrennte Zustaende: chosenBox ist ausschliesslich Anzeige/Highlight (Kandidat, Huelle,
+// Teilbox, Bildreferenz, Importanker). drawnBox entsteht ausschliesslich aus einer Zeiger- oder
+// Tastaturbewegung des Nutzers und ist der einzige Wert, der als manual_box an /api/q2g/preview
+// gehen darf. Ein angezeigter Vorschlag ist damit kein Freigabebeleg.
+let chosenBox=null,chosenBoxKey='',chosenBoxOrigin=null,drawnBox=null,drawnBoxKey='';
+function paintBox(box,label,origin){chosenBox=box.slice();chosenBoxKey=[run,$('page').value,$('node').value].join('/');chosenBoxOrigin=origin||'suggestion';$('selectedBox').textContent=label||'Markierung';let svg=$('overlay');svg.replaceChildren();let r=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of Object.entries({x:box[0],y:box[1],width:box[2]-box[0],height:box[3]-box[1],fill:'#ffb20033',stroke:'#e58b00','stroke-width':5}))r.setAttribute(k,v);svg.append(r)}
+// Nur ein eigener Zug setzt drawnBox; Vorschlaege, Huellen und Referenzen laufen ueber paintBox.
+function drawOwn(box,label){drawnBox=box.slice();drawnBoxKey=[run,$('page').value,$('node').value].join('/');paintBox(box,label,'drawn')}
+// Einzige Quelle fuer manual_box: ohne eigene Zeichnung null, nie ein Vorschlag.
+function ownBox(){return drawnBox&&drawnBoxKey===currentKey()?drawnBox.slice():null}
+function manualBoxCandidate(){return ownBox()}
+const BBOX_BASIS={native_layout:'Layout-Ausschnitt',isolated_scan_mark:'Rastermarke',local_context:'Text (Kontextfenster)',text_exact:'Text',text_similarity:'Text'};
+const boxBasis=c=>c&&c.basis?(BBOX_BASIS[c.basis]||'ohne Textbeleg'):'Basis unbekannt';
+// Ohne Messwert gibt es keinen Prozentwert: dann nennt die Karte nur die Basis.
+const candidateScoreLabel=c=>Number.isFinite(c&&c.score)?'Ähnlichkeit '+c.score:'Basis: '+boxBasis(c);
+let pendingPreview=null,previewGeneration=0;
+async function showReviewPreview(ids,manualBox,context=shownComparison,expected=null){
+ if(diagnosticsReadOnly()){$( $('review-dialog').open?'review-status':'compare-status').textContent=diagMessage+' Keine Vorschau geöffnet.';return}
+ if(!comparisonReady()||context!==shownComparison||reviewSaving){$('compare-status').textContent=staleReview;return;}
+ if(expected&&(expected.revision!==context.revision||expected.group.snapshot!==context.snapshot||expected.image_sha256!==context.imageSha)){$('editor-result').textContent=staleReview;return;}
+ if(editorView&&editorKey===currentKey()&&$('editor-text').value!==editorInitialText){$('editor-result').textContent='Ungespeicherte Korrektur zuerst speichern oder verwerfen.';return}
+ const generation=++previewGeneration,{run:activeRun,page,node}=context;
+ const valid=()=>generation===previewGeneration&&context===shownComparison&&comparisonReady();
+ pendingPreview=null;$('review-confirm').disabled=true;
+ if($('review-dialog').open)$('review-status').textContent='Neue Vorschau wird geladen. Freigabe gesperrt.';
+ try{
+  const x=await api('/api/q2g/preview',{run:activeRun,page,node,ids,manual_box:manualBox});
+  if(!valid())return;
+  if(x.revision!==context.revision||x.group.id!==node||x.group.snapshot!==context.snapshot||x.image_sha256!==context.imageSha)throw Error(staleReview);
+  const claim=x.token?.claim;
+  if(x.actionable&&(!claim||claim.run!==activeRun||claim.page!==page||claim.group!==node||claim.snapshot!==context.snapshot||claim.revision!==context.revision))throw Error(staleReview);
+  const d=$('review-dialog'),p=$('review-preview');p.replaceChildren();$('review-status').textContent='';$('review-next').hidden=true;$('review-check').checked=false;$('review-confirm').disabled=true;
+  p.append(el('h3','PDF-Seite '+Number(page.slice(1))+' / '+node+' · '+x.group.state),el('p',x.notice,'warn'));
+  // Herkunft der zu pruefenden Region – nur aus der Serverantwort abgeleitet, nie behauptet.
+  // offered = angebotene Geometrie ohne Beleg: dann gibt es keinen Tokenweg (Freigabe bleibt gesperrt).
+  const prov=x.token?.claim?.provenance||null;
+  const originKey=!x.actionable||!x.token?'offered':prov?.kind==='manual'?'drawn_attested':prov?.kind==='reference'?'reference':prov?.kind==='candidate'?'candidate':'offered';
+  const ORIGIN_TEXT={drawn_attested:'drawn_attested · belegte eigene Zeichnung (signierter Prüfbeleg)',
+    reference:'reference · aus einer Referenz übernommen (belegt)',candidate:'candidate · über gebundene Anker belegt',
+    offered:'offered · angebotene Geometrie, kein Prüfbeleg – kein Tokenweg'};
+  const originLine=el('p','Herkunft der Region: '+(ORIGIN_TEXT[originKey]||('unbekannt ('+originKey+')')),'small'+(originKey==='offered'?' warn':''));
+  originLine.id='review-origin';originLine.dataset.origin=originKey;p.append(originLine);
+  // Nur eine eigene Zeichnung darf eine Pruefung oeffnen; die Anzeige-Box ist nie eine Freigabe.
+  const drawn=ownBox(),orient=x.candidate.bbox_navigation_only||x.candidate.ids.length>1?'Hülle und Teilboxen sind nur Orientierung.':'Die angebotene Region ist nur Orientierung.';
+  const adopt=x.manual_draw_required?(drawn?button('Gezogene Region prüfen',()=>showReviewPreview(null,drawn,context)):button('Eigene Region im Original aufziehen',()=>{$('review-dialog').close();$('compare-status').textContent='Im Original eine unabhängige Region aufziehen; Vorschläge, Hüllen und Teilboxen sind nur Orientierung.';$('overlay').focus();})):null;
+  if(adopt){adopt.disabled=true;p.append(drawn?el('p','Die eigene Zeichnung wird als unabhängige Region geprüft.','muted'):el('p','manuelle Zeichnung erforderlich (manual_draw_required): '+orient+' Ohne eine unabhängig am Original aufgezogene Region ist keine Freigabe möglich.','warn'),adopt);}
+  else if(!x.actionable)p.append(el('p','Für den aktuellen Zustand der Gruppe ist keine erneute Freigabe möglich.','warn'));
+  const ownRegion=x.candidate.kind==='manual';
+  p.append(el('p',(ownRegion?'Eigene Region':(x.candidate.bbox_navigation_only?'Hülle des Kandidaten (nur Navigation, kein Beleg für die Zwischenräume)':'Vorgeschlagene Region'))+' ['+x.candidate.bbox.join(', ')+'] · '+(ownRegion?'selbst aufgezogen oder eingegeben, nicht aus einem Vorschlag':'unbestätigter Kandidat '+x.candidate.ids.join(', ')),'small'));if(JSON.stringify(x.candidate.original_bbox)!==JSON.stringify(x.candidate.bbox))p.append(el('p','Die ursprünglichen Fließkomma-Koordinaten ['+x.candidate.original_bbox.join(', ')+'] wurden pixelgenau nach außen erweitert (links/oben abrunden, rechts/unten aufrunden). Die hier angezeigte Region ist die zu bestätigende Region.','small'));
+  const picture=el('canvas'),crop=el('canvas');picture.style.cssText='display:block;width:100%;max-width:500px;height:auto;background:white';crop.style.cssText='display:block;max-width:100%;height:auto;background:white';const comparison=el('div',undefined,'row');const original=el('div');original.append(el('strong','Vergrößerter Originalausschnitt'),crop);comparison.append(original);p.append(comparison);
+  const img=new Image();img.onload=()=>{if(!valid()||!$('review-dialog').open)return;if(img.naturalWidth!==x.size_px[0]||img.naturalHeight!==x.size_px[1]){$('review-status').textContent='Bildgröße stimmt nicht; Freigabe gesperrt.';return}picture.width=img.naturalWidth;picture.height=img.naturalHeight;const ctx=picture.getContext('2d');ctx.drawImage(img,0,0);let b=x.candidate.bbox;ctx.lineWidth=Math.max(5,img.naturalWidth/180);ctx.strokeStyle='#ef7b00';ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]);const px=Math.max(0,Math.floor(b[0]-20)),py=Math.max(0,Math.floor(b[1]-20));crop.width=Math.min(img.naturalWidth-px,Math.ceil(b[2]-px+20));crop.height=Math.min(img.naturalHeight-py,Math.ceil(b[3]-py+20));crop.getContext('2d').drawImage(img,px,py,crop.width,crop.height,0,0,crop.width,crop.height);const independent=x.actionable&&(!x.manual_draw_required||(x.candidate.kind==='manual'&&x.candidate.manual_box_independent!==false));pendingPreview=independent?{token:x.token,context,generation}:null;$('review-confirm').disabled=diagnosticsReadOnly()||!pendingPreview;if(adopt)adopt.disabled=diagnosticsReadOnly()||!drawn};img.onerror=()=>{if(valid()&&$('review-dialog').open)$('review-status').textContent='Originalbild nicht geladen; Freigabe gesperrt.'};img.src='/api/image?run='+encodeURIComponent(activeRun)+'&page='+encodeURIComponent(page)+'&sha='+encodeURIComponent(x.image_sha256);
+  const table=x.group.content.find(m=>m.id===node&&m.kind==='table');if(table){const rendered=renderForEditor(table);if(rendered){const revised=el('div');revised.append(el('strong','Aktuelle Tabelle'),rendered);comparison.append(revised);}}
+  const full=el('details');full.append(el('summary','Originalseite mit markierter Region'),picture);p.append(full);
+  p.append(el('h3','Vollständiger Gruppeninhalt ('+x.group.content.length+' Mitglieder)'));
+  for(const m of x.group.content){let c=el('section',undefined,'candidate');c.append(el('strong',m.id+' · '+m.kind),el('pre',m.text));p.append(c)}
+  if(!d.open)d.showModal();
+ }catch(e){if(valid()){const status=$('review-dialog').open?'review-status':expected?'editor-result':'compare-status';$(status).textContent='Vorschau nicht möglich; Freigabe gesperrt. '+e.message;}}
+}
+$('review-dialog').addEventListener('close',()=>{if(!$('review-dialog').open){previewGeneration++;pendingPreview=null;}});
+$('review-dialog').addEventListener('cancel',e=>{if(reviewSaving)e.preventDefault()});
+$('review-cancel').onclick=()=>{if(!reviewSaving)$('review-dialog').close()};
+$('review-confirm').onclick=async()=>{
+ if(diagnosticsReadOnly()){$('review-status').textContent=diagMessage;return}
+ if(reviewSaving)return;
+ const b=$('review-confirm'),p=pendingPreview;
+ if(!$('review-dialog').open||!p||!comparisonReady()||p.context!==shownComparison||p.generation!==previewGeneration){$('review-status').textContent=staleReview;b.disabled=true;return;}
+ if(!$('review-check').checked||!$('review-actor').value.trim()){$('review-status').textContent='Bitte Namen und persönliche Prüfung bestätigen.';return}
+ b.disabled=true;reviewSaving=true;$('review-cancel').disabled=true;
+ const claim=p.token.claim;
+ try{const x=await api('/api/q2g/confirm',{token:p.token,actor:$('review-actor').value,confirmed:true});pendingPreview=null;$('review-status').textContent='Gespeichert: '+x.state+' · Revision '+x.revision+'. Keine separate Zellverifikation.';await refreshGroups();await updateComparison(true);$('review-next').hidden=false;$('review-status').textContent='Gespeichert: '+x.state+' · Revision '+x.revision+'. Keine separate Zellverifikation.';try{if(x.knowledge_sync.status!=='ok')throw Error(x.knowledge_sync.error);let k=await api('/api/source',{run:claim.run,unit:claim.page+'/'+claim.group});showKnowledge([k]);$('review-status').textContent+=' Knowledge synchronisiert.';await loadLibrary()}catch(syncError){$('review-status').textContent+=' Knowledge-Synchronisierung fehlgeschlagen: '+syncError.message+'; Freigabe bleibt gespeichert.'}}
+ catch(e){$('review-status').textContent='Bestätigung fehlgeschlagen oder Ergebnis unklar: '+e.message+' — aktuellen Zustand prüfen, bevor du erneut bestätigst.';try{const s=await api('/api/q2g/status',{run:claim.run,page:claim.page,node:claim.group});$('review-status').textContent+=' Aktuell: '+s.group.state+'; Region '+JSON.stringify(s.group.source.bbox)+'.';pendingPreview=null;await refreshGroups();const feedback=$('review-status').textContent;await updateComparison(true);$('review-status').textContent=feedback}catch(statusError){$('review-status').textContent+=' Status nicht abrufbar: '+statusError.message}}
+ finally{reviewSaving=false;$('review-cancel').disabled=false;}
+};
+$('review-next').onclick=()=>{const pages=JSON.parse($('page').dataset.pages||'');const all=pages.flatMap(p=>p.groups.filter(g=>['heading','paragraph','table','display_math','list_item','caption'].includes(g.kind)).map(g=>({page:p.id,...g})));const at=all.findIndex(g=>g.page===$('page').value&&g.id===$('node').value);const next=all.slice(at+1).concat(all.slice(0,Math.max(0,at))).find(g=>openStates.has(g.state));$('review-dialog').close();if(!next){$('comparison').append(el('p','Keine ungeprüfte Gruppe gefunden (pending/proposed/confirmed/revoked).','small'));return}$('page').value=next.page;fillNodes();$('node').value=next.id;void selectionChanged()};
+async function refreshGroups(){const selected=selectedTarget(), generation=compareGeneration;const p=await api('/api/pages?run='+encodeURIComponent(selected.run));if(generation!==compareGeneration||selected.key!==currentKey())return;$('page').dataset.pages=JSON.stringify(p.pages);fillNodes(selected.node);}
+let compareGeneration=0, shownComparison=null, selection=null, entryLoading=false, reviewSaving=false;
+// "Naechste Gruppe" heisst: noch nicht freigegeben und nicht zurueckgestellt/konfliktbehaftet.
+const openStates=new Set(['pending','proposed','confirmed','revoked']);
+const compareKinds=new Set(['heading','paragraph','table','display_math','list_item','caption']);
+const staleReview='Auswahl oder Anzeige ist nicht mehr aktuell. Freigabe gesperrt. Bitte Original und Knoten erneut prüfen.';
+function comparisonReady(){return !!shownComparison&&shownComparison.key===currentKey()&&!entryLoading;}
+function clearSelection(message){
+ ++compareGeneration;++editorGeneration;++previewGeneration;
+ shownComparison=null;pendingPreview=null;chosenBox=null;chosenBoxKey='';chosenBoxOrigin=null;drawnBox=null;drawnBoxKey='';drawStart=null;
+ $('review-confirm').disabled=true;$('review-check').checked=false;$('review-next').hidden=true;
+ if($('review-dialog').open){$('review-preview').replaceChildren();$('review-status').textContent=staleReview;}
+ $('image').removeAttribute('src');$('image').hidden=true;$('overlay').replaceChildren();
+ $('selectedBox').textContent='Keine Markierung';$('compare-status').textContent=message;
+ $('comparison').replaceChildren();
+ editorView=null;editorKey='';$('editor-state').textContent='';$('editor-result').textContent='';$('editor-text').value='';
+ $('editor-table').replaceChildren();$('editor-formula-preview').replaceChildren();$('editor-history').replaceChildren();
+ $('editor-evidence').hidden=true;$('editor-row').hidden=true;$('editor-image').removeAttribute('src');$('editor-overlay').replaceChildren();
+ for(const id of ['editor-preview','editor-map','editor-region','editor-save','editor-insert'])$(id).disabled=true;
+}
+function selectedTarget(){return {run,page:$('page').value,node:$('node').value,key:currentKey()};}
+function dirtyEditor(){return editorView&&$('editor-text').value!==editorInitialText;}
+function restoreSelection(){
+ if(!selection||selection.run!==run)return;
+ $('page').value=selection.page;fillNodes(selection.node);
+}
+async function selectionChanged(){
+ if(entryLoading||editorBusy||reviewSaving){restoreSelection();return;}
+ if(dirtyEditor()&&!confirm('Ungespeicherte Korrektur verwerfen?')){restoreSelection();return;}
+ return updateComparison(true);
+}
+async function updateComparison(withEditor=false){
+ const target=selectedTarget();selection=target;
+ $('unit').value=target.page+'/'+target.node;
+ clearSelection(target.node?'Quellenvergleich wird geladen. Freigabe bis zur aktuellen Anzeige gesperrt.':'Keine vergleichbare Einheit auf dieser Seite. Freigabe gesperrt.');
+ if(!target.run||!target.page||!target.node)return;
+ const serial=compareGeneration;
+ const valid=()=>serial===compareGeneration&&currentKey()===target.key&&!entryLoading;
+ try{
+  const x=await api('/api/compare?'+new URLSearchParams({run:target.run,page:target.page,node:target.node}));
+  if(!valid())return;
+  if(x.page!==target.page||x.node!==target.node||!x.image_sha256||!x.size_px)throw Error('Seite, Knoten oder Originalbild nicht eindeutig gebunden');
+  const image=new Image();image.src='/api/image?'+new URLSearchParams({run:target.run,page:target.page,sha:x.image_sha256});
+  await image.decode();
+  if(!valid())return;
+  if(image.naturalWidth!==x.size_px[0]||image.naturalHeight!==x.size_px[1])throw Error('Bildgröße stimmt nicht');
+  image.id='image';image.alt='Gebundene Originalseite';$('image').replaceWith(image);
+  $('overlay').setAttribute('viewBox','0 0 '+x.size_px.join(' '));
+  const context={...target,serial,revision:x.revision,snapshot:x.snapshot,imageSha:x.image_sha256};shownComparison=context;
+  $('editor-region').disabled=diagnosticsReadOnly();
+  $('compare-status').textContent='Angezeigt: PDF-Seite '+Number(x.page.slice(1))+' · '+x.node+' · Revision '+x.revision;
+  renderComparison(x,context);
+  if(withEditor&&!$('integrated-editor').hidden)await loadEditor();
+ }catch(e){if(valid()){
+  if(shownComparison){showError(e,'editor-result');return;}
+  $('compare-status').textContent='Quellenvergleich nicht verfügbar. Freigabe gesperrt. '+e.message;
+ }}
+}
+function renderComparison(x,context){
+ const w=$('comparison');w.replaceChildren(el('h3',x.node+' · '+(x.role_label||x.kind)),el('p',x.warning,'warn'));
+ // Der offene Befund der Quellensuche ist selbst ein Ergebnis und muss sichtbar sein.
+ if(x.source_candidates_open)w.append(el('p','Offener Befund der Quellensuche: '+x.source_candidates_open+' · Es wird kein Regionsvorschlag angeboten; eine Region entsteht nur durch eigene Zeichnung am Original.','warn'));
+ const mark=(box,label,origin)=>{if(shownComparison===context&&comparisonReady())paintBox(box,label,origin)};
+ for(const r of x.references){let d=el('div',undefined,'candidate');d.append(el('strong','Bildreferenz '+r.id+' · nur Orientierung'),el('p',r.note,'small'),button('Referenz auf Original markieren',()=>mark(r.box,'Historische Bildreferenz '+r.id+' · nur Orientierung, keine eigene Region','reference')));if(r.cells)d.append(matrix(r.cells));w.append(d)}
+ if(!x.references.length)w.append(el('p','Keine unabhängig gebundene Bildreferenz für diesen Knoten vorhanden.','small'));
+ if(x.draft_rows)w.append(el('strong','Draftmatrix · ∅ ist eine leere Zelle'),matrix(x.draft_rows));
+ else {if(x.kind==='display_math')w.append(el('strong','Roh-LaTeX unverändert · gesetzte Ansicht im Seitenreview'));w.append(el('pre',x.draft_text||''))}
+ if(!x.candidates.length)w.append(el('p','Keine Kandidaten gefunden.','small'));
+ x.candidates.forEach((c,i)=>{
+  const hull=c.ids.length>1||c.bbox_navigation_only===true,label='Unbestätigter Kandidat '+(i+1)+' · '+c.ids.join(', ')+(hull?' · Hülle, nur Orientierung':''), d=el('div',undefined,'candidate');
+  // Ohne Score bleibt nur die Basis. Ein Prozentsatz ohne Messwert waere ein Beleg, den es nicht gibt.
+  const score=candidateScoreLabel(c);
+  d.append(el('strong',label+' · '+score),el('p','Position: '+c.bbox.join(', ')+' · Vorschlag, keine eigene Region','small'),
+           button('Auf Originalseite markieren',()=>mark(c.bbox,label,'candidate')),
+           diagButton(button(c.ids.length>1?'Mehrblock-Region ansehen':'Prüfen und freigeben',()=>showReviewPreview(c.ids,null,context))));
+  if(c.source_rows)d.append(matrix(c.source_rows));if(c.source_text)d.append(el('pre',c.source_text));w.append(d);
+ });
+ const manual=el('details'),field=el('input');field.placeholder='x1, y1, x2, y2';field.setAttribute('aria-label','Manuelle Region in Bildpixeln');
+ manual.append(el('summary','Fehlende oder falsche Kandidaten: Region manuell korrigieren'),el('p','Vier Bildpixel x1, y1, x2, y2 eingeben. Die Region wird vor der Bestätigung auf der Originalseite gezeigt.','small'),field,
+  diagButton(button('Manuelle Region prüfen',()=>{const parts=field.value.split(',').map(t=>t.trim());if(parts.length!==4||parts.some(t=>!/^\d+(\.\d+)?$/.test(t))){$('compare-status').textContent='Vier gültige Bildkoordinaten erforderlich.';return;}showReviewPreview(null,parts.map(Number),context)})));
+ w.append(manual);if(x.references.length)mark(x.references[0].box,'Historische Bildreferenz '+x.references[0].id+' · nur Orientierung, keine eigene Region','reference');
+ else $('selectedBox').textContent='Keine Markierung – Kandidaten ausdrücklich auswählen.';
+}
+$('compare').onclick=selectionChanged;
+$('review').onclick=async()=>{if(diagnosticsReadOnly()){$('compare-status').textContent=diagMessage;return}try{let x=await api('/api/review',{run});let a=el('a','Gruppenübersicht (Altbestand) in neuem Tab öffnen');a.href=x.url+'#theme='+encodeURIComponent($('theme').value);a.target='_blank';a.rel='noopener';$('reviewlink').replaceChildren(a,el('span',' · Nach dem Review hierher zurückkehren.','small'));a.click()}catch(e){$('reviewlink').replaceChildren(el('span',e.message,'error'))}};
+
+function showKnowledge(items){let w=$('knowledge');w.replaceChildren();if(!items.length){w.append(el('p','Keine bestätigten Quellen gefunden.','small'));return}for(const x of items){let s=x.source,d=el('div',undefined,'candidate');d.append(el('strong',s.unit_id+' · Seite '+s.physical),el('pre',s.quote),el('p','PDF-SHA256: '+s.pdf_sha256+' · Bild: '+s.image_sha256,'small'),el('p','Region ['+s.region.join(', ')+'] · Review: '+s.reviewer+' · '+s.reviewed_at,'small'),el('p',s.region_derivation?'Regionsableitung: '+s.region_derivation:'Region ohne nachträgliche Koordinatenumrechnung','small'),el('p','Offene seitenbezogene Hinweise: '+(s.page_hints||[]).length+' · Gruppenhinweise: '+(s.group_hints||[]).length,'small'),el('pre',JSON.stringify({seitenhinweise:s.page_hints||[],gruppenhinweise:s.group_hints||[]},null,2)));w.append(d)}}
+$('search').onclick=async()=>{const selected=run;try{let x=await api('/api/search',{run,query:$('query').value});if(selected===run)showKnowledge(x.results)}catch(e){if(selected===run)$('knowledge').replaceChildren(el('p',e.message,'error'))}};
+// Editor states and draft versions remain bound to the selected group.
+let editorView=null,editorKey='',editorInitialText='',editorGeneration=0,editorBusy=false;
+function currentKey(){return [run,$('page').value,$('node').value].join('/')}
+async function loadEditor(){
+ if(!comparisonReady())throw Error('Zuerst den aktuellen Quellenvergleich laden.');
+ const context=shownComparison,{key,page,node}=context,generation=++editorGeneration;
+ const v=await api('/api/editor?'+new URLSearchParams({run:context.run,page,node}));
+ if(generation!==editorGeneration||!comparisonReady()||context!==shownComparison)return;
+ if(v.revision!==context.revision||v.group.id!==node||v.group.snapshot!==context.snapshot||v.image_sha256!==context.imageSha){
+  clearSelection(staleReview+' „Vergleichen“ lädt den aktuellen Stand.');return;
+ }
+ editorView=v;editorKey=key;const root=v.nodes.find(n=>n.id===v.group.id);$('editor-text').value=root.text||'';editorInitialText=$('editor-text').value;$('editor-save').disabled=diagnosticsReadOnly();$('editor-insert').disabled=diagnosticsReadOnly();
+ $('editor-state').textContent=v.group.id+' · '+v.group.state+' · Revision '+v.revision+' · '+v.group.members.length+' Gruppenknoten · '+v.verification_class;
+ $('editor-history').replaceChildren(...v.history.slice().reverse().map(h=>el('pre',JSON.stringify(h,null,2))));renderEditor();renderRow(v);showEditorEvidence(v,key);
+}
+function renderEditor(){if(!editorView)return;let root=editorView.nodes.find(n=>n.id===editorView.group.id);let view=renderForEditor({...root,text:$('editor-text').value});$('editor-formula-preview').replaceChildren();if(view)$('editor-formula-preview').append(el('p','Darstellung (nativ; MathJax nur für Befehle, die der eingeschränkte Renderer nicht kennt):','small'),view);renderEditorCells(root);}
+function renderEditorCells(root){let panel=$('editor-table');panel.replaceChildren();if(root.kind!=='table')return;let text=$('editor-text').value.trim();if(!/^<table(?:\s|>)/i.test(text)||!/<\/table>$/i.test(text)){panel.append(el('p','Zelleditor nur für vollständige HTML-Tabellen; Quelltext bleibt bearbeitbar.','small'));return}let doc=new DOMParser().parseFromString(text,'text/html'),tables=doc.body.querySelectorAll('table');if(tables.length!==1||doc.body.children.length!==1){panel.append(el('p','Mehrdeutige Tabellenstruktur; Zelleditor nicht verfügbar.','warn'));return}let table=tables[0],out=document.createElement('table');for(let row of table.rows){let tr=out.insertRow();for(let cell of row.cells){let td=tr.insertCell(),input=document.createElement('textarea');input.value=cell.textContent;input.rows=2;if(cell.children.length){input.disabled=true;input.title='Formatierte Zelle nur im Quelltext bearbeiten'}input.onchange=()=>{cell.textContent=input.value;$('editor-text').value=table.outerHTML;let view=renderForEditor({...root,text:$('editor-text').value});$('editor-formula-preview').replaceChildren(view||document.createTextNode(''))};td.append(input)}}panel.append(el('p','Zellinhalt bearbeiten; Tabellenstruktur bleibt unverändert.','small'),out)}
+
+
+function renderRow(v){
+ const panel=$('editor-row');panel.hidden=!v.table?.can_insert;if(panel.hidden)return;
+ $('editor-position').replaceChildren(...Array.from({length:v.table.rows+1},(_,i)=>{
+  const o=el('option',i===0?'Vor der ersten Zeile':i===v.table.rows?'Nach der letzten Zeile':'Zwischen Zeile '+i+' und '+(i+1));o.value=String(i);return o;
+ }));
+ $('editor-cells').replaceChildren(...Array.from({length:v.table.columns},(_,i)=>{
+  const field=el('label','Zelle '+(i+1));const input=el('input');input.maxLength=2000;input.id='editor-cell-'+(i+1);field.append(input);return field;
+ }));
+}
+function showEditorEvidence(v,key){
+ const box=v.group.source.bbox||v.historical_region?.bbox;
+ const label=v.group.source.bbox?'Aktuelle Quellenregion':box?'Historische Region – unbestätigt':'Keine Quellenregion';
+ $('editor-source-state').textContent=label+(box?' ['+box.join(', ')+']':'');$('editor-box').value=v.group.source.bbox?v.group.source.bbox.join(', '):'';
+ $('editor-use-region').hidden=!!v.group.source.bbox||!box;$('editor-use-region').onclick=()=>{$('editor-box').value=box.join(', ');};
+ $('editor-evidence').hidden=!v.image_sha256;const overlay=$('editor-overlay');overlay.replaceChildren();
+ if(!v.image_sha256)return;
+ const url='/api/image?run='+encodeURIComponent(run)+'&page='+encodeURIComponent($('page').value)+'&sha='+v.image_sha256;
+ $('editor-preview').disabled=true;$('editor-map').disabled=true;
+ const image=$('editor-image');image.onload=()=>{if(key!==currentKey()||editorView!==v)return;
+  if(image.naturalWidth!==v.size_px?.[0]||image.naturalHeight!==v.size_px?.[1]){$('editor-source-state').textContent='Bildbindung widersprüchlich';return}
+  $('editor-preview').disabled=diagnosticsReadOnly()||v.group.state==='approved';$('editor-map').disabled=diagnosticsReadOnly();overlay.setAttribute('viewBox','0 0 '+image.naturalWidth+' '+image.naturalHeight);
+  if(box){const r=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,val] of Object.entries({x:box[0],y:box[1],width:box[2]-box[0],height:box[3]-box[1],fill:'#ffb20033',stroke:'#e58b00','stroke-width':5}))r.setAttribute(k,val);overlay.append(r)}
+ };image.onerror=()=>{if(editorView===v)$('editor-source-state').textContent='Originalbild nicht verfügbar; Prüfung gesperrt.'};image.src=url;
+}
+$('editor-preview').onclick=()=>{
+ if(diagnosticsReadOnly()){$('editor-result').textContent=diagMessage;return}
+ if(!editorView||editorKey!==currentKey()||editorBusy)return;
+ const parts=$('editor-box').value.split(',').map(x=>x.trim());
+ if(parts.length!==4||parts.some(x=>!/^\d+(\.\d+)?$/.test(x))){$('editor-result').textContent='Vier gültige Bildkoordinaten erforderlich.';return}
+ showReviewPreview(null,parts.map(Number),shownComparison,editorView);
+};
+$('editor-map').onclick=async()=>{
+ if(diagnosticsReadOnly()){$('editor-result').textContent=diagMessage;return}
+ if(editorBusy||!editorView||editorKey!==currentKey())return;
+ const v=editorView,g=v.group,key=editorKey;let committed=false;
+ try{
+  if($('editor-text').value!==editorInitialText)throw Error('Ungespeicherte Textkorrektur zuerst speichern oder verwerfen.');
+  const actor=$('editor-actor').value.trim(),parts=$('editor-box').value.split(',').map(x=>x.trim());
+  if(!actor||parts.length!==4||parts.some(x=>!/^\d+$/.test(x)))throw Error('Name und vier ganzzahlige Pixelkoordinaten erforderlich.');
+  const bbox=parts.map(Number);
+  if(g.source.bbox?.every((x,i)=>x===bbox[i]))throw Error('Region ist unverändert.');
+  if(!confirm('Region speichern? Das setzt eine bestehende Freigabe zurück.'))return;
+  editorBusy=true;$('editor-map').disabled=true;
+  const data={group_id:g.id,revision:v.revision,snapshot:g.snapshot,receipt:g.receipt,displayed:g.members,actor,human_confirmed:true,bbox,reason:'Quellenregion im integrierten Editor bearbeitet; keine Freigabe.'};
+  const saved=await api('/api/editor/region',{run,page:$('page').value,data});committed=true;
+  $('knowledge').replaceChildren(el('p','Alte Quellenanzeige verworfen. Die Änderung ist nicht freigegeben.','small'));
+  if(key!==currentKey())return;await refreshGroups();if(key!==currentKey())return;await updateComparison(true);
+  $('editor-result').textContent='Region gespeichert · unverified. '+(saved.knowledge_sync.status==='ok'?'Knowledge synchronisiert.':'Knowledge nicht synchronisiert: '+saved.knowledge_sync.error);
+ }catch(e){$('editor-result').textContent=(committed?'Region gespeichert. Ansicht neu laden: ':'')+e.message;}finally{editorBusy=false;if(!committed&&editorView===v)$('editor-map').disabled=diagnosticsReadOnly();}
+};
+$('editor-insert').onclick=async()=>{
+ if(diagnosticsReadOnly()){$('editor-result').textContent=diagMessage;return}
+ if(editorBusy)return;
+ const b=$('editor-insert');let committed=false;
+ try{
+  if(!editorView||editorKey!==currentKey()||!editorView.table?.can_insert)throw Error('Tabelle neu laden.');
+  if($('editor-text').value!==editorInitialText)throw Error('Ungespeicherte Textkorrektur zuerst speichern oder verwerfen.');
+  const targetRun=run,page=$('page').value,key=currentKey(),v=editorView,g=v.group,actor=$('editor-actor').value.trim();
+  if(!actor)throw Error('Name / Kennung erforderlich.');
+  const cells=[...$('editor-cells').querySelectorAll('input')].map(x=>x.value);
+  if(cells.some(x=>x!==x.trim()||/[<>$\\]/.test(x)))throw Error('Neue Zellen dürfen nur einfachen Text ohne Rand-Leerzeichen enthalten.');
+  if(!confirm('Zeile speichern? Bestehende Freigabe und Quellenzuordnung der Tabelle werden ungültig.'))return;
+  editorBusy=true;b.disabled=true;
+  const data={group_id:g.id,revision:v.revision,snapshot:g.snapshot,receipt:g.receipt,displayed:g.members,actor,human_confirmed:true,position:Number($('editor-position').value),cells};
+  const saved=await api('/api/editor/insert-row',{run:targetRun,page,data});committed=true;
+  $('knowledge').replaceChildren(el('p','Alte Quellenanzeige verworfen. Die geänderte Tabelle ist unverifiziert.','small'));
+  if(key!==currentKey())return;
+  await refreshGroups();if(key!==currentKey())return;await updateComparison(true);$('editor-history-panel').open=true;
+  $('editor-result').textContent='Zeile gespeichert · unverified · Revision '+saved.revision+'. '+(saved.knowledge_sync.status==='ok'?'Knowledge synchronisiert.':'Knowledge nicht synchronisiert: '+saved.knowledge_sync.error);
+ }catch(e){$('editor-result').textContent=(committed?'Zeile gespeichert. Ansicht neu laden: ':'Nicht erneut absenden, bevor der aktuelle Stand geprüft ist: ')+e.message;}finally{editorBusy=false;b.disabled=false;}
+};
+$('editor-load').onclick=selectionChanged;
+$('editor-text').oninput=renderEditor;
+$('editor-save').onclick=async()=>{if(diagnosticsReadOnly()){$('editor-result').textContent=diagMessage;return}if(editorBusy)return;const key=currentKey();try{if(!editorView||editorKey!==currentKey())throw Error('Einheit neu laden');let g=editorView.group,actor=$('editor-actor').value.trim();if(!actor)throw Error('Name / Kennung erforderlich');if(!confirm('Korrektur speichern? Bestehende Freigaben dieser Gruppe werden ungültig.'))return;let data={group_id:g.id,revision:editorView.revision,snapshot:g.snapshot,receipt:g.receipt,displayed:g.members,actor,human_confirmed:true,text:$('editor-text').value};editorBusy=true;let saved=await api('/api/editor/correct',{run,page:$('page').value,data});if(key!==currentKey())return;$('knowledge').replaceChildren(el('p','Anzeige nach Korrektur zurückgesetzt; Quelle neu abfragen.','small'));await refreshGroups();if(key===currentKey())await updateComparison(true);$('editor-result').textContent='Korrektur gespeichert; noch nicht freigegeben.'+(saved.knowledge_sync.status==='ok'?' Knowledge aktualisiert.':' Knowledge-Synchronisierung fehlgeschlagen: '+saved.knowledge_sync.error);await loadLibrary()}catch(e){showError(e,'editor-result')}finally{editorBusy=false}};
+$('editor-region').onclick=()=>{if(diagnosticsReadOnly()){$('editor-result').textContent=diagMessage;return}const own=manualBoxCandidate();if(!comparisonReady()||!own){$('editor-result').textContent='Nur eine selbst am Original aufgezogene Region ist prüfbar. Vorschläge, Hüllen und Teilboxen sind nur Orientierung – zuerst eine eigene Region aufziehen.';return}showReviewPreview(null,own)};
+const overlay=$('overlay');overlay.style.pointerEvents='auto';overlay.style.touchAction='none';overlay.setAttribute('tabindex','0');
+function imagePoint(ev){const r=overlay.getBoundingClientRect(),w=$('image').naturalWidth,h=$('image').naturalHeight;return [Math.max(0,Math.min(w,Math.round((ev.clientX-r.left)*w/r.width))),Math.max(0,Math.min(h,Math.round((ev.clientY-r.top)*h/r.height)))]}
+let drawStart=null,drawStartPainted=false;// Ein neuer Zug verwirft die Anzeige; erst eine Fläche ab 3 px ergibt eine eigene Zeichnung.
+overlay.onpointerdown=e=>{if(!comparisonReady()||!$('image').naturalWidth)return;drawnBox=null;drawnBoxKey='';chosenBox=null;chosenBoxKey='';chosenBoxOrigin=null;drawStart=imagePoint(e);drawStartPainted=false;$('overlay').replaceChildren();$('selectedBox').textContent='Aufziehen: eigene Region entsteht erst durch Ziehen';try{overlay.setPointerCapture(e.pointerId)}catch(_e){}};
+overlay.onpointermove=e=>{if(!drawStart)return;const p=imagePoint(e),box=[Math.min(drawStart[0],p[0]),Math.min(drawStart[1],p[1]),Math.max(drawStart[0],p[0]),Math.max(drawStart[1],p[1])];if(box[2]-box[0]>=3&&box[3]-box[1]>=3){drawOwn(box,'Eigene, unbestätigte Region');drawStartPainted=true}};
+overlay.onpointerup=()=>{if(drawStart&&!drawStartPainted&&!drawnBox){$('selectedBox').textContent='Klick ist keine Zeichnung – zum Prüfen eine Region aufziehen.'}drawStart=null};
+overlay.onpointercancel=()=>{drawStart=null};overlay.onlostpointercapture=()=>{drawStart=null};
+overlay.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;const own=ownBox(),base=own||(chosenBox&&chosenBoxKey===currentKey()?chosenBox.slice():null);if(!base)return;e.preventDefault();let dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,dy=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0,b=base.slice();if(e.shiftKey){b[2]+=dx;b[3]+=dy}else{b[0]+=dx;b[2]+=dx;b[1]+=dy;b[3]+=dy}if(!(b[0]>=0&&b[1]>=0&&b[2]<=$('image').naturalWidth&&b[3]<=$('image').naturalHeight&&b[0]<b[2]&&b[1]<b[3]))return;if(own)drawOwn(b,'Eigene Region verschoben (unbestätigt)');else paintBox(b,'Vorschlag verschoben · nur Orientierung, keine eigene Region','suggestion-nudged')};
+$('source').onclick=async()=>{const selected=run;try{let x=await api('/api/source',{run,unit:$('unit').value});if(selected===run)showKnowledge([x])}catch(e){if(selected===run)$('knowledge').replaceChildren(el('p',e.message,'error'))}};
+(async()=>{try{const v=await api('/api/version'),node=$('app-version');node.textContent='SciencePDF '+v.version+' · Build '+String(v.build_sha256).slice(0,8)+' · PID '+v.pid;node.title='Version '+v.version+'\nBuild '+v.build_sha256+'\nGestartet '+new Date(v.started_ns/1e6).toLocaleString('de-DE')+'\nPython '+v.python+' · Port '+v.port;node.hidden=false}catch(e){const node=$('app-version');if(node){node.textContent='SciencePDF · Version nicht verfügbar';node.title='Version nicht abrufbar: '+(e&&e.message?e.message:e);node.hidden=false}}})();
+(async()=>{try{
+ buttonsOn(false);let x=await api('/api/session');token=x.token;await loadLibrary();schedulePoll();
+ const args=new URLSearchParams(location.search),requested=args.get('review'),page=args.get('page');
+ if(requested!==null){
+  const entry=[...currentLibrary.books.flatMap(b=>b.entries),...currentLibrary.unassigned].find(e=>e.run_id===requested);
+  if(!entry||page!==null&&!/^[1-9][0-9]{0,5}$/.test(page))throw Error('Verlinkte Review-Arbeitskopie oder Seite nicht verfügbar.');
+  await openEntry(entry,page===null?undefined:Number(page),'page');
+ }
+}catch(e){showError(e,'library-status')}})();
+</script><script src="/page-review.js"></script></body></html>

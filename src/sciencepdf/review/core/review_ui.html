@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SciencePDF · Visueller Review</title>
+<style>
+:root{color-scheme:dark;font:15px/1.4 system-ui,-apple-system,Segoe UI,Arial,sans-serif;--bg:#0c111b;--panel:#141c2a;--ink:#e9effa;--muted:#9cabc1;--line:#344051;--accent:#80b5fa;--good:#72d9b5;--warn:#f4c36f;--bad:#f58d8f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}a{color:var(--accent)}header{border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}h1{font-size:1.24rem;margin:0}h2{font-size:1rem;margin:0 0 12px}p{margin:.4rem 0}small,.meta{color:var(--muted);font-size:.82rem}main{display:grid;grid-template-columns:minmax(220px,290px) minmax(280px,1fr) minmax(315px,430px);gap:14px;padding:14px;height:calc(100vh - 108px);min-height:640px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto}.head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.stats{color:var(--muted);font-size:.85rem}input,select,textarea,button{background:#0d1420;border:1px solid #4a5970;border-radius:7px;color:var(--ink);font:inherit;padding:9px;width:100%}button{cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:#24528f;color:#fff;border-color:#4479be;font-weight:650}button:disabled{opacity:.45;cursor:not-allowed}label{display:block;margin:14px 0 5px;font-size:.85rem;color:var(--muted)}input[type="checkbox"]{width:auto;margin-right:9px;accent-color:#80b5fa}ul{padding:0;list-style:none;margin:12px 0}.block{width:100%;text-align:left;margin-bottom:6px;padding:10px;display:flex;gap:9px;justify-content:space-between;align-items:center}.block.current{border-color:var(--accent);background:#1c3450}.block .name{font-weight:600}.status{font-size:.73rem;border:1px solid var(--line);border-radius:5px;padding:3px 5px;white-space:nowrap}.approved{color:var(--good)}.corrected{color:#a7c9ff}.rejected{color:var(--bad)}.pending{color:var(--warn)}.paper{position:relative;max-width:100%;width:fit-content;margin:auto;box-shadow:0 10px 32px #000a}.paper img{width:auto;height:auto;max-width:100%;display:block}.overlay{position:absolute;border:1px solid #f7b950;background:#ffbf5322;padding:0;border-radius:1px;min-width:2px;min-height:2px}.overlay.active{background:#5dbaff44;border:2px solid #47abff;z-index:2}.overlay:hover{background:#5dbaff55}.note{padding:9px 11px;border:1px solid #6a5c39;border-radius:8px;background:#292719;color:#f4da99;font-size:.85rem;margin-bottom:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;border:1px solid var(--line);padding:11px;border-radius:7px;max-height:180px;overflow:auto}textarea{resize:vertical;min-height:118px}.foot{margin-top:12px;display:flex;gap:10px;align-items:center}.foot button{max-width:170px}.feedback{min-height:18px;color:var(--muted)}.badge-text{color:#a7bbd0}.review-check{display:flex;align-items:flex-start;line-height:1.4;margin-top:14px}.review-check input{margin-top:3px}#selection{font-weight:600}#source-link{overflow-wrap:anywhere}#sidebar-search{margin-top:12px}@media(max-width:1050px){main{grid-template-columns:220px 1fr;height:auto}#editor{grid-column:1/-1}}@media(max-width:680px){main{display:flex;flex-direction:column;padding:8px}.panel{max-height:none}.paper{max-height:70vh}header{padding:12px}}
+.v3-controls{display:grid;gap:6px;margin-bottom:8px}progress{width:100%;accent-color:var(--accent)}
+.preview{display:block;color:var(--muted);font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;text-align:left}
+.overlay.active{z-index:3!important;outline:3px solid #ffda59!important;background:#fbc12342!important;box-shadow:0 0 0 2px #191510}.overlay.finding{outline:2px dashed #ff9b60;background:#ff9b6020;pointer-events:none}
+#ai-findings,#unit-detail,#page-findings{white-space:pre-wrap;overflow-wrap:anywhere}#unit-members button{margin-bottom:4px}.block{flex-wrap:wrap}
+.math-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.math-grid img{display:block;width:100%;object-fit:contain;background:#fff}.math-grid pre{white-space:pre-wrap;overflow-wrap:anywhere}#math-review details{margin:.45rem 0}
+</style>
+</head>
+<body>
+<header><div><h1>SciencePDF · Visueller Review</h1><div class="meta" id="summary">Lade Seite…</div></div><div><a href="/verified.jsonl" target="_blank" rel="noopener">Geprüfte JSONL ansehen</a></div></header>
+<main>
+<aside class="panel"><div class="head"><h2>Extrahierte Blöcke</h2><span id="counts" class="stats"></span></div><input id="sidebar-search" type="search" placeholder="Block-ID oder Inhalt suchen" aria-label="Blöcke durchsuchen"><div class="v3-controls"><label for="view">Ansicht</label><select id="view"><option value="blocks">Zeilen / Originalblöcke</option><option value="units">Absätze / Struktur</option></select><label for="filter">Filter</label><select id="filter"><option value="all">Alle</option><option value="pending">Ungeprüft</option><option value="problem">Problematisch</option></select><progress id="progress" aria-label="Abgeschlossene menschliche Entscheidungen" value="0" max="1"></progress></div><ul id="blocks"></ul><p class="meta" id="ai-state"></p><p class="meta" id="page-findings"></p></aside>
+<section class="panel"><div class="head"><h2>Original-Rendering</h2><a href="/page.png" target="_blank" rel="noopener">Originalgröße</a></div><div class="note" id="overlay-warning">Die Umrandungen sind nur Orientierungshilfen. Immer das Originalbild selbst prüfen.</div><div class="paper" id="paper"><img src="/page.png" alt="Originalseite der PDF" id="render"></div><p class="meta" id="page-info"></p></section>
+<section class="panel" id="editor"><h2>Prüfentscheidung <span id="selection">…</span></h2><p class="meta" id="block-meta"></p><div id="unit-panel" hidden><p class="meta" id="unit-detail"></p><div id="unit-members"></div></div><label>Ursprünglicher Inhalt (unverändert)</label><pre id="original"></pre><label>KI-Vorprüfung (keine menschliche Freigabe)</label><pre id="ai-findings"></pre><div id="span-previews"></div><section id="math-review" aria-label="Mathematische Regionen"></section><label for="status">Prüfstatus</label><select id="status"><option value="pending">Offen (keine Freigabe)</option><option value="approved">Original visuell bestätigt</option><option value="corrected">Korrigiert und visuell bestätigt</option><option value="rejected">Abgelehnt, nicht exportieren</option></select><label for="corrected">Korrigierter Inhalt (nur bei „korrigiert“)</label><textarea id="corrected" placeholder="Hier die korrigierte Transkription oder Bildbeschreibung eingeben"></textarea><label for="reviewer">Prüfername / Kennung (Selbstangabe)</label><input id="reviewer" type="text" maxlength="120" autocomplete="off" placeholder="z. B. David"><label for="review-note">Notiz, Begründung, Unsicherheiten</label><textarea id="review-note" maxlength="8000" rows="3"></textarea><label class="review-check"><input type="checkbox" id="visual"><span>Ich habe den Inhalt persönlich mit dem Original-Rendering verglichen. Bei Freigabe oder Korrektur bestätige ich, dass die gespeicherte Fassung mit dem Original übereinstimmt.</span></label><div class="foot"><button id="save" class="primary">Entscheidung speichern</button><span id="feedback" class="feedback" role="status"></span></div><p class="meta">Korrekturen und Freigaben liegen ausschließlich in einer separaten Review-Datei. Der Prüfername ist keine Anmeldung und keine Identitätsprüfung.</p></section>
+</main>
+<script>
+'use strict';
+const csrf='__CSRF_TOKEN__';
+const $=id=>document.getElementById(id);
+let snapshot=null, selected=null, selectedUnit=null;
+const labels={approved:'Menschlich bestätigt',corrected:'Menschlich korrigiert',rejected:'Abgelehnt',pending:'Offen'};
+const hints=id=>snapshot.ai.findings.filter(f=>f.block_id===id);
+const units=()=>snapshot.structure.units;
+const statusText=b=>currentStatus(b)!=='pending'?labels[currentStatus(b)]:hints(b.id).length?'KI-Hinweis · offen':b.origin==='automatic_extraction'?'Automatisch extrahiert':'Modellentwurf';
+const describe=f=>`[${f.category} · Unsicherheit ${f.uncertainty}] ${f.explanation}${f.replacement===null?'':'\nVorschlag: '+f.replacement}`;
+function selectUnit(u,id){selectedUnit=u.id;choose(id||u.block_ids[0]);}
+function blockById(id){return snapshot.blocks.find(b=>b.id===id);}
+function currentStatus(b){return b.decision?.status||'pending';}
+function drawMath(){
+  const panel=$('math-review');panel.replaceChildren();
+  if(snapshot.math_error){panel.textContent=snapshot.math_error;return;}
+  if(!snapshot.math_regions?.length)return;
+  const header=document.createElement('h3');header.textContent='Mathematische Regionen · keine Freigabe';panel.append(header);
+  for(const r of snapshot.math_regions){
+    const row=document.createElement('details');const title=document.createElement('summary');
+    title.textContent=`${r.source_block_ids.join(', ')} · ${r.status}`;row.append(title);
+    const grid=document.createElement('div');grid.className='math-grid';
+    for(const [name,text,png] of [['Originalausschnitt',null,r.crop_png],['Quellblöcke',r.source_block_ids.map(id=>id+': '+blockById(id).text).join('\n'),null],['LaTeX-Entwurf',r.latex||r.error||'Kein Modellvorschlag',null],['Formelvorschau',r.formula_png?null:'Nicht darstellbar oder keine Transkription',r.formula_png]]){
+      const col=document.createElement('div');const label=document.createElement('strong');label.textContent=name;col.append(label);
+      if(png){const image=document.createElement('img');image.alt=name;image.src='data:image/png;base64,'+png;col.append(image);}
+      if(text!==null){const pre=document.createElement('pre');pre.textContent=text;col.append(pre);}grid.append(col);
+    }
+    const meta=document.createElement('p');meta.textContent=`Syntax: ${r.syntax||'–'} · SymPy: ${r.symbolic.status} · nicht visuell freigegeben`;row.append(grid,meta);panel.append(row);
+  }
+}
+function draw(){
+  drawMath();
+  if(!snapshot)return;
+  const count={pending:0,approved:0,corrected:0,rejected:0};
+  snapshot.blocks.forEach(b=>count[currentStatus(b)]++);
+  const p=snapshot.progress;
+  $('counts').textContent=`${p.resolved}/${p.total} menschlich entschieden · ${count.pending} offen`;
+  $('progress').max=p.total||1;$('progress').value=p.resolved;
+  $('ai-state').textContent={offline:'Offline: keine KI-Vorprüfung gespeichert.',invalid_sidecar:'Analyse-Datei ungültig oder veraltet. Menschliches Review bleibt verfügbar.',model_result:'KI-Vorprüfung vorhanden · keine Freigabe.'}[snapshot.ai.status];
+  $('page-findings').textContent=[...snapshot.structure.warnings.map(w=>'Layout manuell prüfen: '+w), ...snapshot.ai.findings.filter(f=>f.block_id===null).map(f=>`Bildregion [${f.region.bbox.join(', ')}]\n${describe(f)}`)].join('\n\n');
+  $('summary').textContent=`Seite ${snapshot.page.physical} · ${snapshot.blocks.length} Blöcke · Revision ${snapshot.revision}`;
+  const q=$('sidebar-search').value.toLowerCase();
+  const list=$('blocks');list.replaceChildren();
+  const paragraph=$('view').value==='units', filter=$('filter').value;
+  const items=paragraph?units():snapshot.blocks;
+  for(const item of items){
+    const members=paragraph?item.block_ids.map(blockById):[item];
+    const pending=members.filter(b=>currentStatus(b)==='pending');
+    if(filter==='pending'&&!pending.length)continue;
+    if(filter==='problem'&&!(item.manual_review||members.some(b=>b.warnings.length||hints(b.id).length||currentStatus(b)==='rejected')))continue;
+    if(!(item.id+' '+item.kind+' '+item.text+' '+members.map(b=>b.id).join(' ')).toLowerCase().includes(q))continue;
+    const li=document.createElement('li'),btn=document.createElement('button');btn.type='button';
+    btn.className='block'+(item.id===(paragraph?selectedUnit:selected)?' current':'');
+    const name=document.createElement('span');name.className='name';name.textContent=`${item.id} · ${item.kind}`;
+    const state=document.createElement('span');state.className='status '+(paragraph?'pending':currentStatus(item));
+    state.textContent=paragraph?`${members.length-pending.length}/${members.length} entschieden`:statusText(item);
+    const preview=document.createElement('span');preview.className='preview';preview.textContent=item.text.replace(/\s+/g,' ');
+    btn.append(name,state,preview);btn.addEventListener('click',()=>paragraph?selectUnit(item,(pending[0]||members[0]).id):choose(item.id));li.append(btn);list.append(li);
+  }
+  const paper=$('paper');paper.querySelectorAll('.overlay').forEach(n=>n.remove());
+  snapshot.blocks.filter(b=>b.overlay).forEach(b=>{
+    const [x0,y0,x1,y1]=b.overlay;
+    const node=document.createElement('button');node.type='button';node.title=`${b.id}: ${b.kind}`;
+    node.className='overlay'+(b.id===selected?' active':'');
+    node.style.left=(x0*100)+'%';node.style.top=(y0*100)+'%';
+    node.style.width=((x1-x0)*100)+'%';node.style.height=((y1-y0)*100)+'%';
+    node.addEventListener('click',()=>choose(b.id));paper.append(node);
+  });
+  snapshot.ai.findings.filter(f=>f.block_id===null).forEach(f=>{
+    const [x,y,r,b]=f.region.bbox;
+    const node=document.createElement('span');node.className='overlay finding';
+    node.style.left=(x*100)+'%';node.style.top=(y*100)+'%';node.style.width=((r-x)*100)+'%';node.style.height=((b-y)*100)+'%';paper.append(node);
+  });
+  $('page-info').textContent=`Darstellung: ${snapshot.page.render.dpi} DPI · Rotation: ${snapshot.page.rotation||0}° · SHA-256: ${snapshot.page.render.sha256.slice(0,16)}…`;
+  $('overlay-warning').textContent=snapshot.page.rotation && snapshot.page.rotation%360!==0
+    ? 'Rotierte Seite: Punkt-Koordinaten sind nicht eingezeichnet. Original manuell prüfen.'
+    : 'Die Regionumrandungen sind Orientierungshilfen, keine Validierung. Immer die Originalseite selbst prüfen.';
+}
+function choose(id, keepEditor=false){
+  selected=id;const b=blockById(id),d=b.decision;
+  const unit=units().find(u=>u.block_ids.includes(id));selectedUnit=unit?.id||null;
+  const inUnit=$('view').value==='units'&&unit;
+  $('unit-panel').hidden=!inUnit;$('unit-members').replaceChildren();
+  if(inUnit){
+    $('unit-detail').textContent=`${unit.id} · ${unit.kind}${unit.manual_review?' · manuell prüfen':''}\n${unit.text}\nEntscheidungen gelten nur für den gewählten Originalblock.`;
+    unit.block_ids.map(blockById).forEach(m=>{
+      const btn=document.createElement('button');btn.type='button';btn.textContent=`${m.id} · ${statusText(m)}`;btn.disabled=m.id===id;
+      btn.addEventListener('click',()=>choose(m.id));$('unit-members').append(btn);
+    });
+  }
+  draw();
+  $('selection').textContent=b.id;
+  $('block-meta').textContent=`${b.kind} · ${b.method} · ${b.coordinate_space} [${b.bbox.join(', ')}] · ${b.origin}`;
+  $('original').textContent=b.text;
+  $('ai-findings').textContent=(snapshot.ai.conflicting_block_ids.includes(id)?'Widersprüchliche KI-Vorschläge · manuell prüfen.\n\n':'')+
+    (hints(id).map(describe).join('\n\n')||'Kein Hinweis zu diesem Block; keine Freigabe.');
+  const panel=$('span-previews');panel.replaceChildren();
+  for(const hint of hints(id).filter(h=>h.patch_status)){
+    const box=document.createElement('section');
+    const title=document.createElement('strong');
+    title.textContent=hint.patch_status==='preview'?'Lokaler Patch · manuell prüfen':hint.patch_status==='rejected'?'Patch verworfen: '+hint.patch_error:'Nur Diagnose';
+    box.append(title);
+    if(hint.patch){
+      const p=hint.patch, chars=Array.from(b.text);
+      const original=document.createElement('pre'); const mark=document.createElement('mark');
+      mark.textContent=p.before;original.append(chars.slice(0,p.start).join(''),mark,chars.slice(p.end).join(''));
+      const change=document.createElement('pre');change.textContent=`− ${p.before}\n+ ${p.after}`;
+      const preview=document.createElement('pre');preview.textContent=p.preview;
+      const label=document.createElement('span');label.textContent='Vollständige Vorschau · nicht übernommen';
+      box.append(original,change,label,preview);
+    } else if(hint.original_span!==null){
+      const span=document.createElement('pre');span.textContent=`Gemeldete Stelle: ${hint.original_span}`;box.append(span);
+    }
+    panel.append(box);
+  }
+  if(keepEditor)return;
+  $('status').value=d?.status||'pending';$('corrected').value=d?.corrected_content||'';
+  $('reviewer').value=d?.reviewer||$('reviewer').value;
+  $('review-note').value=d?.note||'';
+  $('visual').checked=false;$('feedback').textContent='';syncStatus();
+}
+function syncStatus(){
+  const corrected=$('status').value==='corrected';$('corrected').disabled=!corrected;
+  if(!corrected)$('corrected').value='';
+}
+async function load(){
+  const res=await fetch('/api/state',{cache:'no-store'});
+  const json=await res.json();if(!res.ok)throw Error(json.error||'Laden fehlgeschlagen');
+  snapshot=json;
+  if(!selected||!blockById(selected))selected=json.blocks[0]?.id||null;
+  draw();if(selected)choose(selected);
+}
+$('sidebar-search').addEventListener('input',draw);
+$('filter').addEventListener('change',draw);
+$('view').addEventListener('change',()=>{if(selected)choose(selected,true);else draw();});
+$('status').addEventListener('change',syncStatus);
+$('save').addEventListener('click',async()=>{
+  if(!selected)return;
+  $('save').disabled=true;$('feedback').textContent='Speichere…';
+  try{
+    const response=await fetch('/api/decision',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({
+      block_id:selected,status:$('status').value,reviewer:$('reviewer').value,
+      visual_confirmed:$('visual').checked,note:$('review-note').value,
+      corrected_content:$('status').value==='corrected'?$('corrected').value:'',
+      expected_revision:snapshot.revision
+    })});
+    const result=await response.json();if(!response.ok)throw Error(result.error||'Speichern fehlgeschlagen');
+    await load();$('feedback').textContent='Gespeichert (Revision '+result.revision+')';
+  }catch(e){$('feedback').textContent=e.message||String(e);if(String(e).includes('zwischenzeitlich'))await load();}
+  finally{$('save').disabled=false;}
+});
+load().catch(e=>{$('summary').textContent='Fehler: '+String(e);});
+</script>
+</body>
+</html>

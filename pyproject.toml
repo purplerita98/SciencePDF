@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sciencepdf-pipeline"
+version = "0.4.0"
+description = "Layered pipeline for extracting, reviewing, indexing, and evaluating scientific PDFs"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [
+    ".git", "__pycache__", "knowledge-work", "ui-work", "v4-work",
+    "backup-*", "archive", "legacy", "extra", "webui",
+    "layout_spike", "logic-pilot", "pepper_pilot", "benchmark_*",
+    "axiom_eval", "analysis", "v33_scan_scratch", "model_comparison", "examples"
+]

@@ -1,0 +1,721 @@
+'use strict';
+let pr=null, prSeq=0, prTarget=null, prActive=null, prDrag=null, prReady=false, prBusy=false, prEdit=null;
+const prBoxes=new Map(), prSelected=new Set();
+let prCandidates=null, prStale=false;
+// Herkunft einer Region: ausschliesslich Serverangabe, nie eine Behauptung der Anzeige.
+const PR_ORIGIN_TEXT={drawn_attested:'drawn_attested · belegte eigene Zeichnung',drawn:'drawn · eigene Zeichnung, unbelegt',
+  reference:'reference · aus Referenz übernommen',candidate:'candidate · über gebundene Anker belegt',offered:'offered · angebotene Geometrie, kein Beleg'};
+function prOriginText(origin){return PR_ORIGIN_TEXT[origin]||('Herkunft '+origin);}
+const prSimilarity=new Intl.NumberFormat('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3});
+// One interval per saved action on the exact loaded page/revision. No upload on navigation.
+const prIdleMs=60000, prMaxMs=1800000;
+let prClock=null, prVisible=false, prZoom=100;
+function prTick(touch=false){
+ const c=prClock;if(!c)return;
+ const now=performance.now();
+ if(c.running)c.active+=Math.max(0,Math.min(now,c.touch+prIdleMs)-c.last);
+ if(touch)c.touch=now;
+ c.last=now;c.running=prVisible&&prReady&&!prBusy&&!document.hidden&&document.hasFocus()&&!$('page-review').hidden;
+}
+function prStart(){const now=performance.now();prClock={start:now,last:now,touch:now,active:0,running:false};prTick(true)}
+function prSample(){
+ prTick(true);
+ if(!prClock)return {};
+ const wall_ms=Math.round(performance.now()-prClock.start);
+ return wall_ms<=prMaxMs?{timing:{wall_ms,active_ms:Math.min(wall_ms,Math.round(prClock.active))}}:{};
+}
+new IntersectionObserver(([entry])=>{prVisible=entry.isIntersecting;prTick()}).observe($('page-review'));
+for(const type of ['pointerdown','keydown','wheel','input'])document.addEventListener(type,e=>{
+ if(e.isTrusted&&(e.target.closest?.('#page-review,#pr-dialog')))prTick(true);
+},true);
+document.addEventListener('visibilitychange',()=>prTick());
+window.addEventListener('focus',()=>prTick());window.addEventListener('blur',()=>prTick());
+function prTimingMessage(r){return r.timing==='recorded'?' Prüfzeit erfasst.':' Prüfzeit nicht erfasst.'}
+const prLabel=k=>(pr?.role_groups?.flatMap(g=>g.roles).find(r=>r.id===k)?.label||({paragraph:'Text',heading:'Überschrift',chapter:'Kapitel',section:'Abschnitt',contents:'Inhaltsverzeichnis',toc_entry:'Verzeichniseintrag',display_math:'Formel',table:'Tabelle',list_item:'Listeneintrag',caption:'Beschriftung'})[k]||k);
+// Backend-Vertrag (Etappe B1): nur diese Arten duerfen umklassifiziert werden.
+const prClassifiable=new Set(['heading','paragraph','list_item','caption','table','display_math']);
+// Familien, deren Einheiten als uebergeordnete Einheit waehlbar sind.
+const prHierarchy=new Set(['outline','task','list']);
+const prExcerpt=(text,max=40)=>{const plain=String(text??'').replace(/^#{1,6}\s+/,'').replace(/^(?:[-*+•]|\d+[.)])\s+/,'').replace(/\s+/g,' ').trim();return plain.length>max?plain.slice(0,max-1)+'…':plain};
+function prParentLabel(id){
+ const parent=pr?.units?.find(x=>x.id===id);
+ return parent?prLabel(parent.role||parent.proposed||parent.kind)+' · '+prExcerpt(parent.text)+' · '+parent.id:id;
+}
+function prBox(u){return prBoxes.get(u.id)||u.source.bbox||u.suggestion||null}
+async function returnToPageReview(entry,page){
+ if(pr&&entry&&pr.run===entry.run_id&&pr.page===page&&prTarget===page){$('page-review').scrollIntoView({block:'start'});return}
+ if(!entry)throw Error('Keine Arbeitskopie für den Rückweg geladen.');
+ await openPageReview(entry,page);
+}
+async function openPageReview(entry,page,focus,{afterWrite=false}={}){
+ if(prBusy&&!afterWrite||$('pr-dialog').open)return;
+ if(prEdit&&!confirm('Ungespeicherte Bearbeitung verwerfen?')){$('pr-page').value=prTarget||pr.page;return;}
+ // B1: Ein Seitenwechsel beendet die Diagnose vollstaendig (Flag, Banner, Schnappschuss, aria).
+ if(typeof closeDiagnostics==='function'&&typeof diagnosticsReadOnly==='function'&&diagnosticsReadOnly())closeDiagnostics(false);
+ const my=++prSeq, runId=entry.run_id, same=pr?.run===runId&&pr.page===page;
+ prCandidates=null;prStale=false;
+ prTarget=page;prTick();prClock=null;prReady=false;prDrag=null;prEdit=null;
+ $('pr-page').value=page;$('pr-progress').textContent='PDF-Seite '+Number(page.slice(1))+' wird geladen';
+ $('pr-risk').textContent='';$('pr-raw').textContent='';$('pr-units').replaceChildren();
+ $('pr-image').hidden=true;$('pr-image').removeAttribute('src');
+ note('pr-status','Seitenreview lädt. Freigabe bis zur aktuellen Anzeige gesperrt.');paintRegion();
+ let pageData;
+ try{pageData=await api('/api/page-review?'+new URLSearchParams({run:runId,page}));}
+ catch(e){if(my!==prSeq||runId!==run)return;throw e;}
+ if(my!==prSeq||runId!==run)return;
+ if(pageData.page!==page)throw Error('Falsche Seite geliefert. Freigabe gesperrt.');
+ prClock=null;pr={...pageData,entry,run:runId};prEdit=null;prBoxes.clear();prSelected.clear();prActive=null;prReady=false;prDrag=null;
+ const joint=$('pr-joint-dialog');if(joint?.open)joint.close();prJoint=null;
+ if(!same)prSetZoom(100);
+ $('page-review').hidden=false;$('comparison-panel').hidden=true;$('integrated-editor').hidden=true;
+ note('pr-status','');$('pr-raw').textContent=pr.raw_draft||'';
+ $('pr-page').replaceChildren(...pr.pages.map(p=>{const o=el('option',Number(p.slice(1)));o.value=p;return o}));$('pr-page').value=page;
+ $('pr-prev').disabled=page===pr.pages[0];$('pr-next').disabled=page===pr.pages.at(-1);
+ const img=new Image();img.id='pr-image';img.alt='Originalseite';
+ if(pr.size_px)$('pr-svg').setAttribute('viewBox','0 0 '+pr.size_px.join(' '));
+ if(pr.image_sha256){
+  img.src='/api/image?'+new URLSearchParams({run:pr.run,page,sha:pr.image_sha256});
+  img.decode().then(()=>{
+   if(my!==prSeq||prStale||prTarget!==page||$('pr-page').value!==page)return;
+   prReady=pr.reviewable&&img.naturalWidth===pr.size_px?.[0]&&img.naturalHeight===pr.size_px?.[1];
+   if(prReady){$('pr-image').replaceWith(img);prStart();prCenter()}
+   else note('pr-status','Originalbild nicht eindeutig gebunden. Freigabe gesperrt.',true);
+   paintRegion();
+  }).catch(()=>{if(my===prSeq){note('pr-status','Originalbild konnte nicht geprüft werden. Freigabe gesperrt.',true);paintRegion();}});
+ }
+ if($('page').querySelector(`option[value="${page}"]`)){$('page').value=page;fillNodes()}
+ buildPage();if(focus)activate(focus);else $('page-review').scrollIntoView({block:'start'});
+}
+function activate(id){
+ if(prActive!==id)prClearLayout();
+ prActive=id;prDrag=null;
+ for(const c of $('pr-units').children){
+  const active=c.dataset.id===id;c.classList.toggle('active',active);
+  if(active)c.id='pr-active-unit';else if(c.id==='pr-active-unit')c.removeAttribute('id');
+  const pane=c.querySelector('.pr-candidates');if(pane)pane.hidden=!active;
+  c.querySelector('.pr-title')?.setAttribute('aria-expanded',String(active));
+ }
+ const u=pr.units.find(x=>x.id===id);
+ if(!u)prCandidates=null;
+ else if(prCandidates?.unit!==u)void prLoadCandidates(u);
+ paintRegion();prCenter();
+}
+function prCandidate(u){return prCandidates?.unit===u?prCandidates.selected:null;}
+function prPreviewBox(u){return prCandidate(u)?.box||prBox(u);}
+function prAdvisory(c){
+ return !!(c&&(c.bbox_navigation_only||c.ids.length>1||(c.basis&&!['text_exact','text_similarity'].includes(c.basis))||
+  c.segments?.length>1||c.segments?.some(s=>/^(pdfplumber|render):/.test(s.method))));
+}
+// Mirrors q2f.norm: only a proposal that reproduces the unit text can be a region.
+function prNormText(value){
+ let text=String(value??'').normalize('NFC').toLowerCase();
+ for(const [pattern,replacement] of [[/\\wedge|\\land/g,'∧'],[/\\vee|\\lor/g,'∨'],[/\\neg/g,'¬'],[/\\times/g,'×']])text=text.replace(pattern,replacement);
+ let out='';
+ for(const char of text)if(/[\p{L}\p{N}]/u.test(char)||'×∧∨¬+−—-=<>≤≥'.includes(char))out+=char;
+ return out;
+}
+function prSharedAnchor(c,u){
+ const anchor=c?.context?.anchor_node;
+ return typeof anchor==='string'&&u&&anchor!==u.id?anchor:null;
+}
+// Basisnamen der Quelle: ohne Messwert ist die Basis die einzige Aussage ueber den Vorschlag.
+const PR_BASIS_NAMES={native_layout:'Layout-Ausschnitt',isolated_scan_mark:'Rastermarke',local_context:'Text (Kontextfenster)',text_exact:'Text',text_similarity:'Text'};
+function prBasis(c){return c&&c.basis?PR_BASIS_NAMES[c.basis]||'ohne Textbeleg':''}
+function prScoreLabel(c){
+ if(Number.isFinite(c?.score))return 'Ähnlichkeit '+prSimilarity.format(c.score);
+ return 'ohne Ähnlichkeitswert · Basis: '+(prBasis(c)||'unbekannt');
+}
+// Serverbefund vor JS-Nachbildung: was die Quelle als multi/shared/andere Basis meldet, gilt.
+function prServerLayout(c){return !!(c&&(c.bbox_navigation_only===true||(typeof c.basis==='string'&&!['text_exact','text_similarity'].includes(c.basis))))}
+function prTier(c,u){
+ if(!c)return {kind:'none',short:'',label:''};
+ const shared=typeof c.shared_anchor==='string'&&(!u||c.shared_anchor!==u.id)?c.shared_anchor:(u?prSharedAnchor(c,u):null);
+ if(shared)return {kind:'shared',short:'gemeinsame Fundstelle '+shared,
+  label:'Gemeinsame Fundstelle mit '+shared+': dieser Ausschnitt ist der Layoutanker einer anderen Einheit, unabhängig nicht belegt. Ankerblöcke von '+shared+', keine eigene Region dieser Einheit.'};
+ // Der Server sagt bereits, dass kein Textausschnitt belegt ist: diese Aussage hat Vorrang vor jeder
+ // JS-Nachbildung (auch vor Teilanker/Abweichung).
+ if(prServerLayout(c))return {kind:'layout',basis:prBasis(c),
+  short:(prBasis(c)||'Hülle')+', nur Orientierung',
+  label:'Serverbefund: '+(prBasis(c)==='Rastermarke'?'Rastermarke ohne Textbeleg':'kein belegter Textausschnitt')+(c.bbox_navigation_only?' · Hülle aus mehreren Teilen':'')+' · nur Orientierung, keine Region dieser Einheit.'};
+ // A single text block that does not reproduce the unit text is a fragment, not a region.
+ const textBasis=c.basis==='text_exact'||c.basis==='text_similarity'||!c.basis;
+ const text=prNormText(c.source_text),unit=u?prNormText(u.text):'';
+ if(textBasis&&(c.segments?.length||1)===1&&c.ids.length===1&&text&&unit&&text!==unit){
+  if(unit.includes(text))return {kind:'partial',short:'Teilanker',
+   label:'Teilanker: der Ausschnitt deckt den Einheitstext nicht ab · nur Orientierung, keine Region.'};
+  return {kind:'divergent',short:'Text weicht ab',
+   label:'Text weicht vom Einheitstext ab · nur Orientierung, keine Region.'};
+ }
+ if(prAdvisory(c))return {kind:'layout',short:'Hülle, nur Navigation · nur Orientierung',
+  label:'Hülle aus mehreren Teilen: nur Orientierung zur Navigation; die Teilboxen stehen in Lesereihenfolge, die Zwischenräume sind nicht belegt, eine Region ist das nicht.'};
+ return {kind:'complete',short:'',label:''};
+}
+function prCandidateCurrent(state){
+ return prCandidates===state&&prSeq===state.seq&&pr===state.page&&prActive===state.unit.id
+        &&prTarget===state.page.page&&$('pr-page').value===state.page.page&&run===state.page.run&&!$('page-review').hidden;
+}
+async function prLoadCandidates(u){
+ const pane=$('pr-active-unit').querySelector('.pr-candidates'),status=pane.querySelector('.pr-candidate-status');
+ const options=pane.querySelector('.pr-candidate-options'),content=pane.querySelector('.pr-candidate-content');
+ const wrap=pane.querySelector('.pr-candidate-wrap'),summary=wrap.querySelector('summary');
+ const state={unit:u,page:pr,seq:prSeq,selected:null,options,content,status,open:null};prCandidates=state;
+ options.replaceChildren();content.replaceChildren();
+ if(!compareKinds.has(u.kind)){
+  wrap.hidden=true;status.textContent='Für diesen Knotentyp bietet die Kandidatensuche keine Regionsvorschläge. Region bei Bedarf manuell markieren.';return;
+ }
+ status.textContent='Regionsvorschläge werden gesucht …';
+ try{
+  const x=await api('/api/compare?'+new URLSearchParams({run:pr.run,page:pr.page,node:u.id}));
+  if(!prCandidateCurrent(state))return;
+  state.open=x.source_candidates_open||null;
+  if(x.page!==pr.page||x.node!==u.id||x.revision!==pr.revision||x.snapshot!==u.snapshot||x.image_sha256!==pr.image_sha256||x.size_px?.join()!==pr.size_px?.join()){
+   prStale=true;prReady=false;prClock=null;prSelected.clear();paintRegion();
+   note('pr-status','Reviewstand geändert. Seite neu laden; Regionsübernahme und Freigabe gesperrt.',true);
+   status.textContent='Vorschläge gehören nicht zum angezeigten Stand.';return;
+  }
+  const [width,height]=pr.size_px;
+  const validBox=b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&b[0]>=0&&b[1]>=0&&b[2]<=width&&b[3]<=height&&b[0]<b[2]&&b[1]<b[3];
+  const rows=x.candidates.flatMap((candidate,i)=>{
+   const b=candidate.bbox;
+   if(!validBox(b)||!Array.isArray(candidate.ids))return [];
+   const segments=candidate.segments;
+   if(segments!==undefined&&(!Array.isArray(segments)||segments.some(s=>!s||!validBox(s.bbox)||!Array.isArray(s.ids)||s.image_sha256!==x.image_sha256||s.physical!==Number(x.page.slice(1)))))return [];
+   return [{...candidate,index:i+1,box:[Math.floor(b[0]),Math.floor(b[1]),Math.ceil(b[2]),Math.ceil(b[3])]}];
+  });
+  status.textContent=rows.length?(u.source.bbox?rows.length+' unbestätigte Alternativen · die gespeicherte Region hat Vorrang.':rows.length+' unbestätigte Kandidaten · Ähnlichkeit ist kein Beleg für die richtige Fundstelle.'):'Keine geeigneten Regionsvorschläge gefunden. Region bei Bedarf manuell markieren.';
+  wrap.hidden=!rows.length;
+  if(rows.length){wrap.open=!u.source.bbox;summary.textContent='Alternative Vorschläge ('+rows.length+')'+(u.source.bbox?' · eingeklappt, gespeicherte Region gilt':'')}
+  for(const c of rows){
+   const tier=prTier(c,u);
+   const title='Kandidat '+c.index+' · '+(c.ids.length>1?'Mehrblock · '+c.ids.length+' Blöcke':'Einzelblock')+(tier.short?' · '+tier.short:'');
+   const item=button(title,()=>{
+    if(!prCandidateCurrent(state)||!prReady||prBusy)return;
+    prSelected.delete(u.id);prShowCandidate(state,c);paintRegion();prCenter();
+   });
+   item.className='pr-candidate-option';item.setAttribute('aria-pressed','false');item.dataset.tier=tier.kind;
+   item.append(el('span',prScoreLabel(c),'small'));options.append(item);c.button=item;
+  }
+  // A saved or explicitly drafted/selected region must never be silently replaced.
+  if(rows.length&&!u.source.bbox&&!prBoxes.has(u.id)&&!prSelected.has(u.id)&&!prDrag)prShowCandidate(state,rows[0]);
+  paintRegion();prCenter();
+ }catch(e){if(prCandidateCurrent(state))status.textContent='Regionssuche nicht verfügbar: '+e.message;}
+}
+function prShowCandidate(state,c){
+ prClearLayout();state.selected=c;
+ for(const option of state.options.children)option.setAttribute('aria-pressed',String(c?.button===option));
+ state.content.replaceChildren();
+ if(c){
+  const tier=prTier(c,state.unit);
+  state.content.append(el('p','Quellblöcke: '+c.ids.join(', ')+(prAdvisory(c)?' · Hülle aus mehreren Teilen':' · Pixel: '+c.box.join(', ')),'small'));
+  // Herkunft: /api/compare liefert nur Angebote. Einen Prüfbeleg (Token) gibt es hier nie;
+  // die Anzeige behauptet deshalb "offered" und keinen Zeichenbeleg.
+  const origin=el('p','Herkunft: '+prOriginText('offered')+' · kein Tokenweg aus dieser Anzeige','pr-origin small warn');
+  origin.dataset.origin='offered';state.content.append(origin);
+  if(tier.label)state.content.append(el('p',tier.label,'pr-tier'));
+  // Der offene Befund der Quellensuche ist selbst ein Ergebnis und bleibt sichtbar.
+  if(state.open)state.content.append(el('p','Offener Befund der Quellensuche: '+state.open+' · Es wird kein Regionsvorschlag angeboten; eine Region entsteht nur durch eigene Zeichnung am Original.','pr-open warn'));
+  // Huellen und Teilboxen sind Orientierung; pruefbar ist nur eine selbst aufgezogene Region.
+  if(['layout','shared','partial','divergent'].includes(tier.kind))state.content.append(el('p','manuelle Zeichnung erforderlich (manual_draw_required): dieser Vorschlag ist nur Orientierung. Prüfbar ist ausschließlich eine selbst aufgezogene Region.','pr-manual-required warn'));
+  if(c.segments?.length){
+   const parts=el('ol',undefined,'pr-segments');
+   if(prAdvisory(c)&&c.segments.length>1)parts.setAttribute('aria-label','Teilboxen in Lesereihenfolge');
+   for(const s of c.segments){
+    const part=el('li',s.ids.join(', ')+' · '+s.bbox.join(', ')+' · '+s.method+' · PDF-Seite '+s.physical+' · Render '+s.image_sha256.slice(0,12),'small');
+    part.title='PDF SHA-256: '+s.document_sha256+'; Render SHA-256: '+s.image_sha256;parts.append(part);
+   }
+   state.content.append(parts);
+  }else if(prAdvisory(c))state.content.append(el('p','Keine einzelnen bildgebundenen Teilboxen verfügbar.','warn'));
+  if(c.source_rows)state.content.append(matrix(c.source_rows));
+  else if(c.source_text)state.content.append(el('pre',c.source_text));
+ }
+}
+async function prSaveRegion(u,box,reason){
+ if(!prReady||prBusy||prActive!==u.id||!box)return;
+ if(!actorFrom('pr-actor','pr-actor-error')){unitNote(u.id,'Region nicht gespeichert: Name / Kennung oben ergänzen.',true);return;}
+ if(['approved','partial'].includes(u.state)&&!confirm('Die bestehende Freigabe dieser Einheit wird zurückgesetzt. Region trotzdem speichern?'))return;
+ await changeUnit(u,'map',{bbox:box,reason});
+}
+function prCandidatePanel(u){
+ const pane=el('section',undefined,'pr-candidates'),status=el('p','','pr-candidate-status small');
+ pane.id='pr-candidates-'+u.id;pane.hidden=true;status.setAttribute('role','status');
+ const crop=el('canvas',undefined,'pr-crop');crop.hidden=true;
+ const adopt=button('Region übernehmen',()=>{
+  const state=prCandidates,c=prCandidate(u);
+  if(!c||prAdvisory(c)||!prCandidateCurrent(state))return;
+  return prSaveRegion(u,c.box,'Regionsvorschlag im Seitenreview übernommen; Quellblöcke: '+c.ids.join(', ')+'. Keine Freigabe.');
+ });
+ adopt.className='pr-adopt';adopt.disabled=true;
+ const manual=button('Manuell korrigieren',()=>{
+  if(!prReady||prBusy)return;
+  const viewport=$('pr-viewport');viewport.focus();
+  status.textContent='Im Original die gewünschte Region neu aufziehen. Anschließend „Region speichern“ wählen.';
+ });
+ manual.className='pr-manual';
+ const actions=el('div',undefined,'pr-actions');actions.append(adopt,manual);
+ const layout=button('Ableitungsstruktur prüfen',()=>prDerivation(u,pane));layout.className='pr-derive';layout.disabled=true;
+ actions.append(layout);
+ // A stored region is the authoritative fact; unconfirmed alternatives are secondary.
+ const wrap=el('details',undefined,'pr-candidate-wrap'),summary=el('summary','Alternative Vorschläge');
+ const options=el('div',undefined,'pr-candidate-options');wrap.append(summary,options);wrap.hidden=true;
+ pane.append(el('h4','Regionsvorschläge'),status,el('p',u.source.bbox?'Gespeicherte Originalregion: '+u.source.bbox.join(', ')+' · bildgebunden, hat Vorrang.':'Keine gespeicherte Originalregion.','pr-saved-region small'),wrap,crop,
+             el('div',undefined,'pr-candidate-content'),actions);
+ // Gespeicherte Herkunft nur anzeigen, wenn der Server sie fuehrt (Altbestand hat keine).
+ if(u.source.status==='manual_region'&&u.source.region_origin){
+  const so=el('p','Herkunft der gespeicherten Region: '+prOriginText(u.source.region_origin),'pr-origin small'+(u.source.region_origin==='drawn_attested'?'':' warn'));
+  so.dataset.origin=u.source.region_origin;pane.append(so);
+ }
+ if(u.derivation_risk)pane.append(el('p','Bruchnotation im Ableitungskontext: Original prüfen. Für die Layoutprüfung die Ableitung möglichst eng markieren.','warn'));
+ const view=el('div',undefined,'pr-layout');view.setAttribute('aria-live','polite');pane.append(view);
+ return pane;
+}
+async function prDerivation(u,pane){
+ const state=prCandidates,box=prPreviewBox(u),out=pane.querySelector('.pr-layout');
+ if(!prReady||prBusy||!state||!prCandidateCurrent(state)||!box||prAdvisory(prCandidate(u)))return;
+ const keep=()=>prReady&&prCandidateCurrent(state)&&prPreviewBox(u)?.join()===box.join();
+ const req=state.layoutRequest=(state.layoutRequest||0)+1;
+ out.textContent='Originalgeometrie wird gelesen …';
+ try{
+  const x=await api('/api/derivation-layout',{run:pr.run,page:pr.page,node:u.id,revision:pr.revision,snapshot:u.snapshot,image_sha256:pr.image_sha256,bbox:box});
+  if(!keep()||state.layoutRequest!==req)return;
+  if(x.image_sha256!==pr.image_sha256||x.physical!==Number(pr.page.slice(1))||x.bbox.join()!==box.join())throw Error('Keine eindeutige Originalbindung.');
+  out.replaceChildren(el('strong','Aus Originalgeometrie · nicht freigegeben'));
+  if(x.latex){
+   const mathOnly=u.kind==='display_math'||/^\s*\$\$?[^$]+\$\$?\s*$/.test(u.text);
+   if(!mathOnly){
+    out.append(renderForEditor({kind:'display_math',text:'$$'+x.latex+'$$'},{engine:'native'}),el('pre',x.latex),
+      el('p','Übernahme nur für reine Formeleinheiten. Dieser Knoten enthält weiteren Text; bitte den Ausdruck über „Bearbeiten“ gezielt einsetzen.','small'));
+   }else{
+    const adopt=button('Als Korrektur übernehmen (keine Freigabe)',()=>prAdoptDerivation(u,box,x.latex,state));
+    const bound=Array.isArray(u.source.bbox)&&box.join()===u.source.bbox.join();
+    adopt.className='pr-adopt-structure';adopt.disabled=!bound;
+    if(!bound)adopt.title='Nur möglich, wenn die gespeicherte Originalregion exakt dieser Prüfausschnitt ist.';
+    out.append(renderForEditor({kind:'display_math',text:'$$'+x.latex+'$$'},{engine:'native'}),el('pre',x.latex),
+      el('p',bound?'Vorschlag mit dem Original vergleichen. Die Übernahme speichert eine Korrektur, keine Freigabe, gebunden an Einheit, Region und Revision.':'Vorschlag mit dem Original vergleichen. Zuerst die Originalregion speichern; eine freie Vorschau kann nicht übernommen werden.','small'),adopt);
+   }
+  }else out.append(el('p','Keine eindeutige kompakte Formel. Positionierte Zeichen und erfasste Striche, kein automatisch abgeleiteter Beweisbaum. Originalausschnitt maßgeblich.','small'));
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox',[box[0],box[1],box[2]-box[0],box[3]-box[1]].join(' '));
+  svg.setAttribute('width',Math.min(700,2*(box[2]-box[0])));svg.setAttribute('role','img');svg.setAttribute('aria-label','Geometrie aus der Textschicht des Originals');
+  for(const g of x.glyphs){
+   const t=document.createElementNS(ns,'text');t.textContent=g.text;t.setAttribute('x',g.xy[0]);t.setAttribute('y',g.xy[3]-0.15*g.size);
+   t.setAttribute('font-size',g.size);t.setAttribute('font-family','Cambria Math,serif');t.setAttribute('fill','currentColor');svg.append(t);
+  }
+  for(const [left,y,right] of x.bars){const line=document.createElementNS(ns,'line');for(const [key,v] of Object.entries({x1:left,x2:right,y1:y,y2:y,stroke:'currentColor'}))line.setAttribute(key,v);svg.append(line);}
+  out.append(svg);
+ }catch(e){if(keep()&&state.layoutRequest===req)out.textContent='Layoutprüfung nicht möglich: '+e.message+' Originalausschnitt manuell prüfen.';}
+}
+function prAdoptDerivation(u,box,latex,state){
+ if(!prReady||prBusy||!prCandidateCurrent(state))return;
+ const saved=u.source.bbox;
+ if(!Array.isArray(saved)||box.join()!==saved.join()){note('pr-status','Übernahme abgelehnt: Die geprüfte Originalregion ist nicht gespeichert oder weicht vom Prüfausschnitt ab.',true);return}
+ const text=(u.kind==='display_math'?'$$':'$')+latex+(u.kind==='display_math'?'$$':'$');
+ if(!confirm('Ableitungsstruktur als Korrektur übernehmen?\n\nEinheit: '+u.id+'\nRegion: '+saved.join(', ')+'\nRevision: '+pr.revision+'\n\nEs wird eine Korrektur gespeichert, keine Freigabe. Eine bestehende Freigabe dieser Einheit wird zurückgesetzt.'))return;
+ return changeUnit(u,'correct',{text,bbox:saved});
+}
+function prClearLayout(){
+ if(prCandidates){prCandidates.layoutRequest=(prCandidates.layoutRequest||0)+1;$('pr-active-unit')?.querySelector('.pr-layout')?.replaceChildren();}
+}
+function note(id,text,error=false){const p=$(id);p.textContent=text;p.classList.toggle('error',error);}
+function unitNote(id,text,error=false){
+ const card=[...$('pr-units').children].find(c=>c.dataset.id===id),p=card?.querySelector('.pr-feedback');
+ if(p){p.textContent=text;p.classList.toggle('error',error)}
+ note('pr-status',text,error);
+}
+function actorFrom(id,errorId){
+ const input=$(id),name=input.value.trim();
+ if(name&&name.length<=128){input.removeAttribute('aria-invalid');note(errorId,'');return name;}
+ note(errorId,'Bitte Name / Kennung eingeben (maximal 128 Zeichen).',true);
+ input.setAttribute('aria-invalid','true');input.focus();return null;
+}
+for(const [id,status] of [['pr-actor','pr-actor-error'],['pr-confirm-actor','pr-dialog-status']])$(id).addEventListener('input',()=>{
+ if($(id).hasAttribute('aria-invalid')){ $(id).removeAttribute('aria-invalid');note(status,''); }
+});
+function prCenter(){
+ const u=pr?.units.find(x=>x.id===prActive),box=u&&prPreviewBox(u),image=$('pr-image'),viewport=$('pr-viewport');
+ if(!prReady||!box)return;
+ viewport.scrollTo((box[0]+box[2])*image.clientWidth/(2*pr.size_px[0])-viewport.clientWidth/2,
+                   (box[1]+box[3])*image.clientHeight/(2*pr.size_px[1])-viewport.clientHeight/2);
+}
+function prSetZoom(value){
+ prZoom=Math.max(100,Math.min(300,value));$('pr-zoom').textContent=prZoom+' %';
+ $('pr-picture').style.width=prZoom+'%';$('pr-zoom-out').disabled=prZoom===100;$('pr-zoom-in').disabled=prZoom===300;
+ prCenter();
+}
+$('pr-zoom-in').onclick=()=>prSetZoom(prZoom+25);
+$('pr-zoom-out').onclick=()=>prSetZoom(prZoom-25);
+$('pr-zoom-fit').onclick=()=>prSetZoom(100);
+$('pr-center').onclick=prCenter;
+function prCrop(canvas,box,limit=700){
+ const [x,y,r,b]=box,scale=Math.min(1,limit/Math.max(r-x,b-y));
+ canvas.width=Math.max(1,Math.round((r-x)*scale));canvas.height=Math.max(1,Math.round((b-y)*scale));
+ canvas.style.maxWidth='100%';canvas.style.display='block';canvas.setAttribute('aria-label','Originalregion der Einheit');
+ canvas.getContext('2d').drawImage($('pr-image'),x,y,r-x,b-y,0,0,canvas.width,canvas.height);
+}
+function paintRegion(drag=null){
+ const u=pr?.units.find(x=>x.id===prActive),candidate=u&&prCandidate(u),box=drag||(u&&prPreviewBox(u)),svg=$('pr-svg');svg.replaceChildren();
+ const tier=u&&prTier(candidate,u),advisory=!drag&&prAdvisory(candidate);
+ if(box&&prReady){
+  const boxes=advisory?(candidate.segments||[]).map(s=>s.bbox):[box];
+  for(const [left,top,right,bottom] of boxes){
+   const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+   for(const [k,v] of Object.entries({x:left,y:top,width:right-left,height:bottom-top}))rect.setAttribute(k,v);
+   if(tier?.kind==='shared')rect.setAttribute('stroke-dasharray','12 8');
+   svg.append(rect);
+  }
+ }
+ const label=!box?null:drag?'Manueller Entwurf':candidate?(tier?.kind==='shared'?'Gemeinsame Fundstelle mit '+tier.short.replace('gemeinsame Fundstelle ','')+' · unabhängig nicht belegt':tier?.kind==='partial'?'Teilanker (Orientierung, keine Region)':tier?.kind==='divergent'?'Text weicht ab (Orientierung, keine Region)':tier?.kind==='layout'?'Hülle (nur Navigation, keine Region)':'Unbestätigter Vorschlag'):prBoxes.has(u.id)?'Manueller Entwurf':u.source.bbox?'Gespeicherte Region':u.suggestion?'Importanker (Orientierung, keine Region)':'Unbestätigter Vorschlag';
+ $('pr-source').textContent=!prReady?'Bildbindung nicht verfügbar.':!u?'Einheit rechts wählen und links Originalregion markieren.':box?label+' · '+box.join(', ')+(!candidate&&u.suggestion_basis&&!u.source.bbox&&!prBoxes.has(u.id)?' · '+u.suggestion_basis:''):'Keine Region. Links aufziehen.';
+ $('pr-center').disabled=!box||!prReady;
+ for(const crop of $('pr-units').querySelectorAll('.pr-crop')){
+  const show=!!(box&&prReady&&!drag&&!advisory&&crop.closest('.pr-card')?.id==='pr-active-unit');crop.hidden=!show;
+  if(show)prCrop(crop,box);
+ }
+ // A suggestion or import anchor is orientation only: approval needs a saved or personally drawn region.
+ const regionOnly=unit=>!!unit.source.bbox||prBoxes.has(unit.id);
+ for(const check of $('pr-units').querySelectorAll('.pr-checked')){const unit=pr.units.find(x=>x.id===check.value);check.disabled=!prReady||!prBox(unit)||!regionOnly(unit)||!unit.actionable||prBusy||!!prCandidate(unit);check.checked=prSelected.has(check.value)}
+ for(const b of $('pr-units').querySelectorAll('.pr-map')){const unit=pr.units.find(x=>x.id===b.closest('.pr-card').dataset.id);b.disabled=prBusy||!prReady||!!prCandidate(unit)||!regionOnly(unit)}
+ const active=$('pr-active-unit');
+ if(active){
+  active.querySelector('.pr-adopt').disabled=!candidate||advisory||!prReady||prBusy||!u.renderable||u.conflict||tier?.kind==='partial'||tier?.kind==='divergent'||tier?.kind==='shared';
+  active.querySelector('.pr-manual').disabled=!prReady||prBusy;
+  active.querySelector('.pr-derive').disabled=!prReady||prBusy||!box||advisory||!!prDrag;
+  for(const option of active.querySelectorAll('.pr-candidate-option'))option.disabled=!prReady||prBusy;
+ }
+ $('pr-batch').disabled=!prReady||!prSelected.size||prBusy;$('pr-batch').textContent='Auswahl persönlich freigeben ('+prSelected.size+')';
+}
+function buildPage(){
+ const ok=pr.units.filter(u=>u.state==='approved').length;
+ const book=currentLibrary?.books.find(b=>b.entries.some(e=>e.run_id===pr.run)), latest=book?.entries.find(e=>e.run_id===pr.run);
+ $('pr-progress').textContent='PDF-Seite '+Number(pr.page.slice(1))+' · '+ok+'/'+pr.units.length+' freigegeben · '+(book?book.title+' · ':'')+'Arbeitskopie: '+(latest?.review?latest.review.approved+'/'+latest.review.total+' Einheiten freigegeben':'Fortschritt nicht verfügbar');
+ $('pr-risk').textContent='Seitenklasse: '+pr.page_class+' · '+pr.hint_count+' Kontrollhinweis(e)'+(pr.hint_types.length?' · '+pr.hint_types.join(', '):'');
+ $('pr-units').replaceChildren(...pr.units.map((u,i)=>{
+  const card=el('article',undefined,'pr-card');card.dataset.id=u.id;
+  if(u.role_family)card.dataset.family=u.role_family;
+  const depth=(u.kind==='heading'||u.role_family==='entry')?Math.max(1,Math.min(6,u.level||1)):null;
+  if(depth)card.style.setProperty('--pr-level',depth);
+  const title=button((i+1)+'. '+prLabel(u.role||u.proposed||u.kind)+(u.proposed&&!u.role?' (Vorschlag)':''),()=>activate(u.id));
+  title.className='pr-title';title.setAttribute('aria-controls','pr-candidates-'+u.id);title.setAttribute('aria-expanded','false');
+  // Der Zustand kommt vom Server (pending/proposed/confirmed/approved/partial/deferred/conflict/revoked);
+  // die Karte behauptet keinen eigenen Zustand. "mapped" gibt es nicht mehr: eine gespeicherte
+  // Region ist `proposed`, nicht "offen".
+  const REVIEW_TEXT={pending:'Ungeprüft',proposed:'proposed · Vorschlag, NICHT freigegeben',
+    confirmed:'confirmed · bestätigt, NICHT freigegeben',approved:'Geprüft',
+    partial:'partial · teilweise freigegeben',deferred:'deferred · zurückgestellt',
+    revoked:'revoked · widerrufen',conflict:'conflict · Konflikt'};
+  const state=el('span',REVIEW_TEXT[u.state]||u.state,'pr-state');
+  state.dataset.review=u.state;state.title=REVIEW_TEXT[u.state]?REVIEW_TEXT[u.state]+' (Serverzustand '+u.state+')':'Serverzustand '+u.state;
+  card.append(title,state);
+  if(u.section)card.append(el('p','Abschnitt: '+u.section,'small'));
+  if(u.toc_target)card.append(el('p','Gedruckte Zielseite: '+u.toc_target,'small'));
+  // Hierarchie nur als Text, nicht als Farbe: Aufgabe/Teilaufgabe/Listeneintrag bleiben so erkennbar.
+  if(u.parent){card.dataset.parent=u.parent;card.append(el('p','↳ unter '+prParentLabel(u.parent),'pr-parent small'))}
+  // A parent proposal is not hierarchy: show it separated and never prefill the parent select with it.
+  // Der offene Befund der Quellensuche muss in der Karte sichtbar sein, nicht nur im Dialog.
+  if(u.source_candidates_open)card.append(el('p','Offener Befund der Quellensuche: '+u.source_candidates_open+' · Es wird kein Regionsvorschlag angeboten; eine Region entsteht nur durch eigene Zeichnung am Original.','pr-open warn small'));
+  if(u.proposed_parent)card.append(el('p','Elternvorschlag (unbestätigt): '+prParentLabel(u.proposed_parent)+' · '+(u.parent_context?.basis==='bracketed_subtask'?'Teilaufgabe aus Klammer erkannt':u.parent_context?.basis||'nur Vorschlag')+' · keine Hierarchieänderung.','pr-proposed-parent small'))
+  const body=el('div',undefined,'pr-content');body.onclick=()=>activate(u.id);
+  const heading=u.kind==='heading'?el('h'+Math.min(6,(depth||1)+2),'','pr-heading'):body;
+  heading.append(renderForEditor(u.kind==='heading'?{...u,text:u.text.replace(/^#{1,6}\s+/,'')}:u)||el('pre',u.text));
+  if(heading!==body)body.append(heading);card.append(body,prCandidatePanel(u));
+  if(u.conflict||!u.renderable||!u.actionable&&u.state!=='approved')card.append(el('p','Freigabe gesperrt. Inhalt und Gruppe prüfen.','warn'));
+  const row=el('div',undefined,'pr-actions'), label=el('label'), chk=el('input');chk.type='checkbox';chk.className='pr-checked';chk.value=u.id;
+  chk.onchange=()=>{if(chk.checked){if(prSelected.size>=12){$('pr-status').textContent='Höchstens zwölf Einheiten pro Bestätigung.';chk.checked=false;return;}prSelected.add(u.id);activate(u.id)}else prSelected.delete(u.id);paintRegion()};
+  label.append(chk,document.createTextNode(' Für Freigabe auswählen'));
+  const map=el('button','Region speichern','pr-map');map.type='button';map.onclick=()=>{
+   if(prBusy)return;
+   activate(u.id);
+   if(!prReady||!prBox(u)){unitNote(u.id,'Zuerst eine Originalregion im gebundenen Bild markieren.',true);return;}
+   if(!u.source.bbox&&!prBoxes.has(u.id)){unitNote(u.id,'Vorschlag oder Importanker sind nur Orientierung. Zuerst eine eigene Region im Original aufziehen.',true);return;}
+   if(!actorFrom('pr-actor','pr-actor-error')){unitNote(u.id,'Region nicht gespeichert: Name / Kennung oben ergänzen.',true);return;}
+   if(prCandidate(u))return;
+   void prSaveRegion(u,prBox(u),'Originalregion im Seitenreview bearbeitet.');
+  };
+  row.append(label,button('Bearbeiten',()=>editorPanel(card,u,'correct')),map,button('Danach ergänzen',()=>editorPanel(card,u,'add_unit')),button('Entfernen',()=>{if(confirm('Einheit aus der Projektion entfernen? Historische Daten bleiben erhalten.'))return changeUnit(u,'remove_unit',{})}));
+  if(prClassifiable.has(u.kind))row.append(button('Gliederung',()=>editorPanel(card,u,'classify_unit')));
+ if(prClassifiable.has(u.kind))row.append(button('Gemeinsam korrigieren',()=>jointEditor(u)));
+  for(const part of u.editable_formulas||[])row.append(button('Formel '+part.id+' korrigieren',()=>editorPanel(card,u,'correct_member',part)));
+  if(u.kind==='table')row.append(button('Tabellenzeile einfügen',()=>editorPanel(card,u,'insert_table_row')));
+  // Widerruf braucht eine Begruendung (Server: 400 "Reason required"); ohne Grund wird nichts gesendet.
+  if(['confirmed','approved','partial'].includes(u.state))row.append(button('Freigabe zurücknehmen',()=>{
+   const reason=window.prompt('Widerruf begründen (Pflicht):','');
+   if(!reason||!reason.trim()){unitNote(u.id,'Widerruf nicht gesendet: Begründung fehlt (der Server verlangt sie).',true);return;}
+   return changeUnit(u,'revoke',{reason:reason.trim()});
+  }));
+  const feedback=el('p','','pr-feedback small');feedback.setAttribute('role','status');
+  card.append(row,feedback);return card;
+ }));if(prActive)activate(prActive);else paintRegion();
+}
+function prEditStatus(pane,text,error=false){const p=pane?.querySelector('.pr-edit-status');if(!p)return;p.textContent=text||'';p.classList.toggle('error',!!text&&error)}
+function editorPanel(card,u,operation,part=null){
+ if(prBusy)return;if(prEdit&&!confirm('Ungespeicherte Bearbeitung verwerfen?'))return;
+ document.querySelector('.pr-edit')?.remove();activate(u.id);prEdit=operation;
+ const pane=el('fieldset',undefined,'pr-edit'),input=el('textarea');input.setAttribute('aria-label','Inhalt der Einheit');input.value=part?part.text:operation==='correct'?u.text:operation==='classify_unit'?u.text.replace(/^#{1,6}\s+/,''):'';
+ if(part){pane.append(el('legend','Formel '+part.id+' in '+u.id));input.setAttribute('aria-label','Formel '+part.id);pane.append(el('p','Nur diese Formel wird im Kontext der Einheit ersetzt. Keine Freigabe.','small'))}
+ const role=el('select'),level=el('input'),target=el('input'),pos=el('input'),parent=el('select');let save=null,status=null;
+ if(operation==='classify_unit'){
+  role.setAttribute('aria-label','Strukturtyp');level.setAttribute('aria-label','Ebene');target.setAttribute('aria-label','Gedruckte Zielseite');parent.setAttribute('aria-label','Übergeordnete Einheit');
+  const catalog=new Map();
+  for(const group of pr.role_groups){const options=el('optgroup');options.label=group.label;for(const item of group.roles){catalog.set(item.id,item);const o=el('option',item.label);o.value=item.id;options.append(o)}role.append(options)}
+  const initial=u.role||u.proposed||(u.kind==='heading'?'heading':'body');role.value=initial;
+  level.type='number';level.min=1;level.max=6;level.step=1;
+  level.value=u.level??catalog.get(initial).default_level??'';target.value=u.toc_target||'';target.maxLength=12;
+  // Elternauswahl: nur Einheiten dieser Seite aus Gliederung/Aufgabe/Liste, nie der Knoten selbst.
+  const none=el('option','— keine —');none.value='';parent.append(none);
+  for(const other of pr.units){
+   if(other.id===u.id||!prHierarchy.has(other.role_family))continue;
+   const option=el('option',prParentLabel(other.id));option.value=other.id;parent.append(option);
+  }
+  parent.value=[...parent.options].some(o=>o.value===u.parent)?u.parent:'';
+  // Ein gespeichertes Elternteil nie stillschweigend verlieren, falls es nicht in der Liste steht.
+  if(u.parent&&!parent.value){const keep=el('option',u.parent+' (nicht in dieser Liste)');keep.value=u.parent;parent.append(keep);parent.value=u.parent}
+  const field=(name,x)=>{const l=el('label',name+' ');l.append(x);pane.append(l);return l};
+  field('Strukturtyp',role);
+  const levelField=field('Ebene',level),required=el('span','(Pflicht)','pr-required'),targetField=field('Gedruckte Zielseite',target);
+  levelField.append(required);field('Übergeordnete Einheit',parent);
+  const levelNote=el('span','','pr-level-note small');levelField.append(levelNote);
+  status=el('p','','pr-edit-status small');status.setAttribute('role','status');
+  const spec=()=>({text:input.value,role:role.value,level:level.disabled||level.value===''?null:Number(level.value),target:target.disabled?'':target.value,parent:parent.value});
+  const levelOk=()=>level.disabled||(level.value===''?!level.required:level.checkValidity()&&Number.isInteger(Number(level.value))&&Number(level.value)>=1&&Number(level.value)<=6);
+  // Only an unambiguous parent level (integer 1–6) yields a proposal; the field stays editable.
+  const deriveLevel=(apply=true)=>{
+   const p=pr.units.find(x=>x.id===parent.value);
+   if(!p){levelNote.textContent='';return false}
+   if(!Number.isInteger(p.level)||p.level<1||p.level>6){levelNote.textContent='Übergeordnete Einheit ohne eindeutige Ebene – Ebene manuell wählen.';return false}
+   if(p.level>=6){levelNote.textContent='Übergeordnete Einheit hat bereits die maximale Ebene 6 – Ebene manuell prüfen.';return false}
+   const next=p.level+1,current=level.value===''?null:Number(level.value);
+   if(apply||current===null)level.value=String(next);
+   levelNote.textContent=(apply||current===null||current===next)
+     ?'Aus übergeordneter Einheit abgeleitet: '+p.level+' + 1 = '+next+' (manuell korrigierbar).'
+     :'Gespeicherte Ebene '+current+'; aus Elternebene folgt '+next+'. Der Wert bleibt bis zu einer Eltern-/Rollenänderung erhalten.';
+   return true;
+  };
+  const update=()=>{
+   const item=catalog.get(role.value),fam=item?item.family:null,must=prHierarchy.has(fam)&&fam!=='list';
+   levelField.hidden=level.disabled=item.default_level===null&&!prHierarchy.has(fam);
+   level.required=must;if(must)level.setAttribute('aria-required','true');else level.removeAttribute('aria-required');
+   required.hidden=!must;level.placeholder=fam==='list'?'leer = 1':'';
+   targetField.hidden=target.disabled=role.value!=='toc_entry';
+   if(!parent.value)levelNote.textContent='';
+  };
+  role.onchange=()=>{level.value=role.value===initial?(u.level??catalog.get(initial).default_level??''):(catalog.get(role.value).default_level??'');prEditStatus(pane,'');update();if(parent.value)deriveLevel()};
+  parent.onchange=()=>{
+   if(!parent.value){
+    levelNote.textContent='';
+    if(!level.disabled){const fallback=catalog.get(role.value).default_level??'';level.value=fallback===null?'':String(fallback)}
+   }else deriveLevel();
+   prEditStatus(pane,'')
+  };update();
+  if(parent.value)deriveLevel(false);
+  save=button('Speichern (keine Freigabe)',()=>{
+   if(!levelOk()){prEditStatus(pane,'Ebene muss eine ganze Zahl von 1 bis 6 sein. Keine Änderung gespeichert.',true);level.focus();return}
+   prEditStatus(pane,'');
+   return changeUnit(u,operation,spec(),pane);
+  });
+ }
+ if(operation==='insert_table_row'){pos.type='number';pos.min=0;pos.value=0;input.placeholder='Eine Zelle pro Zeile';const l=el('label','Einfügeposition (0 = vor der ersten Zeile) ');l.append(pos);pane.append(l)}
+ pane.append(input,save||button('Speichern (keine Freigabe)',()=>part?changeUnit(u,'correct_units',{member_id:part.id,text:input.value},pane):changeUnit(u,operation,operation==='insert_table_row'?{position:Number(pos.value),cells:input.value.split('\n')}:{text:input.value})),button('Abbrechen',()=>{prEdit=null;pane.remove()}));
+ if(status)pane.append(status);
+ card.append(pane);input.focus();
+}
+function fields(u){return {group_id:u.id,revision:pr.revision,snapshot:u.snapshot,receipt:u.receipt,displayed:u.members}}
+async function changeUnit(u,action,extra,pane=null){
+ if(prBusy)return;
+ if(prStale){unitNote(u.id,'Nicht gespeichert: Seite zuerst neu laden.',true);prEditStatus(pane,'Nicht gespeichert: Seite zuerst neu laden.',true);return;}
+ const actor=actorFrom('pr-actor','pr-actor-error');if(!actor){unitNote(u.id,'Nicht gespeichert: Name / Kennung oben ergänzen.',true);prEditStatus(pane,'Nicht gespeichert: Name / Kennung oben ergänzen.',true);return;}
+ const timing=action==='correct_units'?{}:prSample();prBusy=true;prTick();let committed=false;const context=pr;
+ if(action==='map')unitNote(u.id,'Region wird gespeichert …');
+ paintRegion();
+ try{
+  const data=action==='correct_units'?{action,actor,human_confirmed:true,items:[{...fields(u),...extra}]}
+                                    :{...fields(u),action,actor,human_confirmed:true,...extra};
+  const result=await api('/api/page-edit',{run:context.run,page:context.page,...timing,data});
+  prClock=null;
+  committed=true;prEdit=null;await openPageReview(context.entry,context.page,u.id,{afterWrite:true});
+  const message=(action==='map'?'Region gespeichert – keine Freigabe (Zustand proposed, Vorschlag).'
+    :action==='correct'||action==='correct_units'?'Gespeichert – Zustand confirmed (bestätigt, NICHT freigegeben).'
+    :'Gespeichert. Betroffene Einheit ist nicht mehr freigegeben.')+prTimingMessage(result);
+  note('pr-status',message);unitNote(u.id,message);
+ }catch(e){
+  const message=(committed?'Gespeichert; Anzeige neu laden: ':e.status?'Nicht gespeichert: ':'Speicherstatus unklar. Vor erneutem Speichern die Seite neu laden: ')+e.message;
+  note('pr-status',message,true);unitNote(u.id,message,true);
+  // Der Dialog bleibt offen und zeigt den Backend-Befund (z. B. 422 Zyklische Rollenzuordnung) selbst an.
+  prEditStatus(pane,message,true);
+ }finally{prBusy=false;prTick();paintRegion()}
+
+}
+function prPoint(e){const r=$('pr-svg').getBoundingClientRect(),[w,h]=pr.size_px;return [Math.max(0,Math.min(w,Math.round((e.clientX-r.left)*w/r.width))),Math.max(0,Math.min(h,Math.round((e.clientY-r.top)*h/r.height)))]}
+function prRect(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]}
+let prJoint=null;
+function prJointPreview(){
+ if(!prJoint)return;
+ const changed=prJoint.items.filter(i=>i.text!==i.orig),empty=changed.filter(i=>!i.text.trim()),actor=$('pr-joint-actor').value.trim();
+ const address=i=>i.id+(i.member?'/'+i.member:'');
+ $('pr-joint-preview').textContent='Ergebnis: '+prJoint.items.length+' Einheit(en) beteiligt · '+changed.length+' Änderung(en) · 0 Löschungen. '+(empty.length?'Leere Texte sind nicht zulässig. ':changed.length?'Reihenfolge: '+changed.map(address).join(' → ')+'. ':'Keine Änderung. ')+'Adressen: '+prJoint.items.map(address).join(', ')+'. Regionen bleiben je Einheit erhalten; Freigaben der geänderten Einheiten werden zurückgesetzt. Fragmentzusammenführung bleibt offen: Einheiten und IDs bleiben getrennt.';
+ $('pr-joint-save').disabled=prBusy||!actor||!changed.length||empty.length>0;
+}
+function prMemberText(u,member){
+ if(!member)return u.text;
+ const index=(u.members||[]).indexOf(member);
+ return index>=0&&Array.isArray(u.member_texts)&&u.member_texts[index]!=null?u.member_texts[index]:u.text;
+}
+function prJointRender(){
+ if(!prJoint)return;
+ const box=$('pr-joint-units');box.replaceChildren();
+ for(const item of prJoint.items){
+  const u=pr.units.find(x=>x.id===item.id);if(!u)continue;
+  const fs=el('fieldset');fs.style.margin='.6rem 0';
+  fs.append(el('legend',u.id+' · '+prLabel(u.role||u.proposed||u.kind)+' · technischer Typ '+u.kind+' · Mitglieder: '+item.claim.displayed.join(', ')+' · Region '+(u.source.bbox?u.source.bbox.join(', '):'keine (bleibt ohne Region)')));
+  // One transaction may address one named part per item; the address stays visible.
+  const members=(u.members||[]).filter(member=>member!==u.id);
+  if(members.length){
+   const select=el('select',undefined,'pr-joint-member');
+   select.setAttribute('aria-label','Adressierter Teil von '+u.id);
+   const whole=el('option','Ganze Einheit '+u.id);whole.value='';select.append(whole);
+   for(const member of members){
+    const index=u.members.indexOf(member),text=(u.member_texts||[])[index]??'';
+    const option=el('option','Teil '+member+(text?' · '+prExcerpt(text):''));option.value=member;select.append(option);
+   }
+   select.value=item.member||'';
+   select.onchange=()=>{item.member=select.value||null;const text=prMemberText(u,item.member);item.text=item.orig=text;prJointRender()};
+   fs.append(select);
+  }
+  const ta=el('textarea');ta.value=item.text;ta.rows=4;ta.style.width='100%';ta.style.font='inherit';ta.style.background='var(--q-control)';ta.style.color='var(--q-fg)';
+  ta.oninput=()=>{item.text=ta.value;prJointPreview()};fs.append(ta);
+  if(item.id!==prJoint.initiator)fs.append(button('Aus gemeinsamer Korrektur entfernen',()=>{prJoint.items=prJoint.items.filter(x=>x.id!==item.id);prJointRender()}));
+  box.append(fs);
+ }
+ const sel=$('pr-joint-other'),chosen=new Set(prJoint.items.map(i=>i.id));
+ sel.replaceChildren(...pr.units.filter(x=>!chosen.has(x.id)&&prClassifiable.has(x.kind)).map(x=>{const o=el('option',x.id+' · '+prLabel(x.role||x.proposed||x.kind)+' · '+x.kind+' · Region '+(x.source.bbox?'ja':'nein'));o.value=x.id;return o}));
+ $('pr-joint-add').disabled=!sel.options.length||prJoint.items.length>=6;
+ prJointPreview();
+}
+function jointEditor(u){
+ if(!prReady||prBusy||prStale)return note('pr-status','Gemeinsame Korrektur derzeit nicht möglich.',true);
+ const others=pr.units.filter(x=>x.id!==u.id&&prClassifiable.has(x.kind));
+ if(!others.length)return note('pr-status','Keine weitere korrigierbare Einheit auf dieser Seite.',true);
+ prJoint={items:[{id:u.id,text:u.text,orig:u.text,claim:fields(u)}],initiator:u.id,context:pr};
+ const at=pr.units.findIndex(x=>x.id===u.id),near=pr.units.slice(at+1).find(x=>prClassifiable.has(x.kind)&&x.id!==u.id)||pr.units.slice(0,at).reverse().find(x=>prClassifiable.has(x.kind));
+ $('pr-joint-actor').value=$('pr-actor').value.trim();
+ $('pr-joint-status').textContent='';
+ $('pr-joint-dialog').showModal();prJointRender();
+ if(near){const sel=$('pr-joint-other');sel.value=near.id}
+}
+function prJointAdd(){
+ if(!prJoint)return;const u=pr.units.find(x=>x.id===$('pr-joint-other').value);
+ if(!u||prJoint.items.some(i=>i.id===u.id))return;
+ if(prJoint.context!==pr)return;
+ prJoint.items.push({id:u.id,text:u.text,orig:u.text,claim:fields(u)});prJointRender();
+}
+async function prJointSave(){
+ if(!prJoint||prBusy)return;
+ const status=$('pr-joint-status'),actor=$('pr-joint-actor').value.trim(),changed=prJoint.items.filter(i=>i.text!==i.orig);
+ if(prJoint.context!==pr||!prReady||prStale){status.textContent='Nicht gespeichert: Seite neu laden und erneut prüfen.';return}
+ if(!actor){status.textContent='Name / Kennung fehlt.';return}
+ if(!changed.length){status.textContent='Keine Änderung.';return}
+ if(changed.some(i=>!i.text.trim())){status.textContent='Leere Texte sind nicht zulässig.';return}
+ if(!confirm(changed.length+' Korrektur(en) in einer Transaktion speichern?\n\n'+changed.map(i=>i.id+(i.member?' → '+i.member:'')).join(', ')+'\n\nKeine Einheit wird gelöscht. Keine Freigabe.'))return;
+ const {initiator,context}=prJoint;
+ prBusy=true;prTick();$('pr-joint-save').disabled=true;$('pr-joint-cancel').disabled=true;let committed=false;
+ try{
+  await api('/api/page-edit',{run:context.run,page:context.page,data:{action:'correct_units',actor,human_confirmed:true,
+   items:changed.map(item=>({...item.claim,...(item.member?{member_id:item.member}:{}),text:item.text}))}});
+  committed=true;prClock=null;$('pr-joint-dialog').close();prJoint=null;
+  await openPageReview(context.entry,context.page,initiator,{afterWrite:true});
+  note('pr-status',changed.length+' Einheit(en) atomar korrigiert · keine Freigabe erteilt.');
+ }catch(e){
+  const message=(committed?'Gespeichert; Anzeige neu laden: ':e.status?'Nicht gespeichert: ':'Speicherstatus unklar. Vor erneutem Speichern neu laden: ')+e.message;
+  if(prJoint)status.textContent=message;else note('pr-status',message,true);
+ }finally{prBusy=false;prTick();$('pr-joint-cancel').disabled=false;if(prJoint)prJointPreview()}
+}
+$('pr-joint-add').onclick=prJointAdd;$('pr-joint-cancel').onclick=()=>{$('pr-joint-dialog').close();prJoint=null};
+$('pr-joint-dialog').oncancel=e=>{if(prBusy)e.preventDefault()};
+$('pr-joint-actor').oninput=prJointPreview;$('pr-joint-save').onclick=prJointSave;
+$('pr-svg').onpointerdown=e=>{if(!prReady||!prActive||prBusy||e.button!==0)return;prDrag=prPoint(e);$('pr-svg').setPointerCapture(e.pointerId)};
+$('pr-svg').onpointermove=e=>{if(prDrag)paintRegion(prRect(prDrag,prPoint(e)))};
+$('pr-svg').onpointercancel=()=>{prDrag=null;paintRegion()};
+$('pr-svg').onpointerup=e=>{if(!prDrag)return;const box=prRect(prDrag,prPoint(e));prDrag=null;if(box[2]-box[0]>=3&&box[3]-box[1]>=3){prBoxes.set(prActive,box);prSelected.delete(prActive);if(prCandidates?.unit.id===prActive)prShowCandidate(prCandidates,null)}paintRegion()};
+function prGo(p){if(p&&!prBusy&&!$('pr-dialog').open&&!entryLoading)openPageReview(pr.entry,p).catch(e=>note('pr-status','Seitenreview nicht verfügbar. Freigabe gesperrt. '+e.message,true));else if(pr)$('pr-page').value=prTarget||pr.page;}
+$('pr-page').onchange=()=>prGo($('pr-page').value);$('pr-prev').onclick=()=>prGo(pr.pages[pr.pages.indexOf(pr.page)-1]);$('pr-next').onclick=()=>prGo(pr.pages[pr.pages.indexOf(pr.page)+1]);
+$('pr-unchecked').onclick=()=>{const start=pr.units.findIndex(u=>u.id===prActive),next=[...pr.units.slice(start+1),...pr.units.slice(0,start+1)].find(u=>u.state!=='approved');if(next){activate(next.id);[...$('pr-units').children].find(c=>c.dataset.id===next.id)?.scrollIntoView({block:'center'})}else $('pr-status').textContent='Keine ungeprüfte Inhaltseinheit auf dieser Seite.'};
+$('pr-add').onclick=()=>{const row=el('div');$('pr-units').append(row);editorPanel(row,pr.root_review,'add_unit');row.scrollIntoView({block:'center'})};
+$('pr-legacy').onclick=async()=>{
+ if(diagnosticsReadOnly()||prBusy||prEdit||entryLoading||!pr||prTarget!==pr.page)return;
+ prClock=null;prCandidates=null;
+ // Die Einzelansicht ist nur noch lesende Diagnose; der Seitenreview bleibt der Arbeitsweg.
+ openDiagnostics();
+ $('page').value=pr.page;fillNodes(prActive||'');
+ $('comparison-panel').scrollIntoView({block:'start'});await selectionChanged();
+};
+const prDialog=$('pr-dialog'),prDialogSlot=$('pr-dialog-slot');
+function prPositionDialog(){
+ if(!prDialog.open)return;
+ const box=prDialogSlot.getBoundingClientRect();
+ const width=window.innerWidth,height=window.innerHeight;
+ // On a short or narrow window keep the controls reachable instead of clipping the dialog.
+ const side=box.width>=300&&box.top>=0&&box.bottom<=height;
+ const dialogWidth=side?box.width:Math.min(width,Math.max(box.width,420));
+ const dialogHeight=side?box.height:Math.min(height,Math.max(box.height,380));
+ const left=Math.max(0,Math.min(box.left,width-dialogWidth));
+ for(const [key,value] of Object.entries({top:side?box.top:height-dialogHeight,left,width:dialogWidth,height:dialogHeight}))
+  prDialog.style.setProperty('--pr-dock-'+key,value+'px');
+}
+new ResizeObserver(prPositionDialog).observe(prDialogSlot);
+window.addEventListener('resize',prPositionDialog);
+window.addEventListener('scroll',prPositionDialog,{passive:true});
+prDialog.addEventListener('close',prCenter);
+$('pr-batch').onclick=()=>{
+ if(!prReady||!prSelected.size||prBusy||prEdit)return;
+ $('pr-confirm-check').checked=false;$('pr-confirm-check').removeAttribute('aria-invalid');
+ $('pr-confirm-actor').value=$('pr-actor').value;$('pr-confirm-actor').removeAttribute('aria-invalid');
+ $('pr-reload').hidden=true;$('pr-confirm').disabled=false;note('pr-dialog-status','');
+ $('pr-confirm-items').replaceChildren(...pr.units.filter(u=>prSelected.has(u.id)).map(u=>{
+  const item=el('li'),crop=el('canvas');
+  prCrop(crop,prBox(u));
+  item.append(el('strong',prLabel(u.role||u.kind)+' · '+prBox(u).join(', ')),crop,renderForEditor(u)||el('pre',u.text));
+  if(u.members.length>1){const detail=el('details');detail.append(el('summary','Gruppenmitglieder ('+u.members.length+')'));for(const t of u.member_texts.slice(1))detail.append(el('pre',t));item.append(detail)}return item;
+ }));
+ const frame=$('pr-original').getBoundingClientRect();
+ if(frame.top<0||frame.bottom>window.innerHeight)$('pr-original').scrollIntoView({block:'start'});
+ prDialog.showModal();prPositionDialog();prCenter();
+ if(!$('pr-confirm-actor').value.trim())$('pr-confirm-actor').focus({preventScroll:true});
+};
+$('pr-cancel').onclick=()=>{if(!prBusy)$('pr-dialog').close()};
+$('pr-dialog').addEventListener('cancel',e=>{if(prBusy)e.preventDefault()});
+$('pr-confirm-check').onchange=()=>{
+ if($('pr-confirm-check').hasAttribute('aria-invalid')){$('pr-confirm-check').removeAttribute('aria-invalid');note('pr-dialog-status','')}
+};
+$('pr-reload').onclick=async()=>{
+ if(prBusy)return;const context=pr;
+ $('pr-dialog').close();
+ try{await openPageReview(context.entry,context.page,prActive);note('pr-status','Seite neu geladen. Einheiten und Regionen erneut prüfen und auswählen.');}
+ catch(e){note('pr-status','Seite konnte nicht neu geladen werden: '+e.message,true)}
+};
+$('pr-confirm').onclick=async()=>{
+ if(prBusy)return;
+ if(!prReady||prTarget!==pr.page||$('pr-page').value!==pr.page||run!==pr.run){note('pr-dialog-status',staleReview,true);$('pr-confirm').disabled=true;$('pr-reload').hidden=false;return;}
+ const actor=actorFrom('pr-confirm-actor','pr-dialog-status');if(!actor)return;
+ if(!$('pr-confirm-check').checked){
+  note('pr-dialog-status','Bitte die persönliche Prüfung ausdrücklich bestätigen.',true);
+  $('pr-confirm-check').setAttribute('aria-invalid','true');$('pr-confirm-check').focus();return;
+ }
+ const selected=pr.units.filter(u=>prSelected.has(u.id));
+ const units=selected.map(u=>({...fields(u),bbox:prBox(u)})), context=pr;
+ $('pr-actor').value=actor;$('pr-actor').removeAttribute('aria-invalid');note('pr-actor-error','');
+ const timing=prSample();prBusy=true;prTick();let committed=false;
+ $('pr-confirm').disabled=true;$('pr-cancel').disabled=true;
+ note('pr-dialog-status','Freigabe wird gespeichert …');paintRegion();
+ try{
+  const result=await api('/api/page-batch',{run:context.run,page:context.page,actor,confirmed:true,units,...timing});committed=true;prClock=null;
+  $('pr-dialog').close();
+  await openPageReview(context.entry,context.page,selected[0].id,{afterWrite:true});
+  const message='Persönliche Freigabe gespeichert.'+prTimingMessage(result);
+  note('pr-status',message);for(const u of selected)unitNote(u.id,message);
+  loadLibrary().catch(()=>{});
+ }catch(e){
+  if(committed){note('pr-status','Freigabe gespeichert; Anzeige neu laden: '+e.message,true);unitNote(selected[0].id,'Freigabe gespeichert; Anzeige neu laden.',true);}
+  else{
+   note('pr-dialog-status',(e.status?'Keine Freigabe gespeichert: ':'Speicherstatus unklar. Vor einem neuen Versuch Seite neu laden: ')+e.message,true);
+   $('pr-reload').hidden=false;
+  }
+ }finally{prBusy=false;prTick();$('pr-cancel').disabled=false;$('pr-confirm').disabled=!$('pr-reload').hidden;paintRegion()}
+};

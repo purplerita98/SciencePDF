@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SciencePDF Review (Gruppen)</title>
+<style>
+:root{
+  --bg:#f3f4f6; --panel:#fff; --panel2:#fafbfc; --fg:#1a1d21; --muted:#5b6470;
+  --line:#c9cfd8; --line-strong:#8b95a3; --accent:#1f5fbf; --accent-fg:#fff; --chip:#e5e9ef;
+  --ok-bg:#e7f5ec; --ok-fg:#14602f; --warn-bg:#fff6e2; --warn-line:#d2a100; --warn-fg:#6b4a00;
+  --err-bg:#fdeceb; --err-fg:#94201c; --info-bg:#e7effb; --info-fg:#123c74;
+  --sel:#d7e5fb; --empty:repeating-linear-gradient(45deg,rgba(0,0,0,.05) 0 4px,transparent 4px 8px);
+  --mono:Consolas,"Cascadia Mono","DejaVu Sans Mono",monospace;
+  --serif:"Cambria Math",Cambria,"Latin Modern Math","STIX Two Math",Georgia,serif;
+  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,Arial,sans-serif;
+  --bar:#2f7d4f;
+}
+html[data-theme="dark"]{
+  --bg:#14171b; --panel:#1c2026; --panel2:#181b20; --fg:#e6e9ee; --muted:#a2abb8;
+  --line:#3a424d; --line-strong:#68727f; --accent:#6ea8ff; --accent-fg:#0b1017; --chip:#2a313a;
+  --ok-bg:#183322; --ok-fg:#8fe0aa; --warn-bg:#33290f; --warn-line:#a98700; --warn-fg:#f2d68a;
+  --err-bg:#3a1d1c; --err-fg:#ffb4ae; --info-bg:#182a44; --info-fg:#b6d0f7;
+  --sel:#243b57; --empty:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 4px,transparent 4px 8px);
+  --bar:#5fbf86;
+}
+@media (prefers-color-scheme:dark){
+  html:not([data-theme="light"]){--bg:#14171b;--panel:#1c2026;--panel2:#181b20;--fg:#e6e9ee;--muted:#a2abb8;
+    --line:#3a424d;--line-strong:#68727f;--accent:#6ea8ff;--accent-fg:#0b1017;--chip:#2a313a;
+    --ok-bg:#183322;--ok-fg:#8fe0aa;--warn-bg:#33290f;--warn-line:#a98700;--warn-fg:#f2d68a;
+    --err-bg:#3a1d1c;--err-fg:#ffb4ae;--info-bg:#182a44;--info-fg:#b6d0f7;--sel:#243b57;
+    --empty:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 4px,transparent 4px 8px);--bar:#5fbf86;}
+}
+*{box-sizing:border-box}
+body{margin:0;font:13.5px/1.45 var(--ui);color:var(--fg);background:var(--bg)}
+header{background:var(--panel);color:var(--fg);padding:8px 12px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0;letter-spacing:.2px}
+header input,header select{font:inherit;padding:3px 6px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:3px}
+#doctitle{font-weight:600}
+#stats{font-size:12px;color:var(--muted)}
+#prog{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+#progbar{width:120px;height:8px;background:var(--chip);border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+#progfill{height:100%;width:0;background:var(--bar);transition:width .2s}
+#banner{padding:8px 12px;display:none;font-weight:600}
+#banner.err{display:block;background:var(--err-bg);color:var(--err-fg);border-bottom:2px solid var(--err-fg)}
+#banner.info{display:block;background:var(--info-bg);color:var(--info-fg);border-bottom:2px solid var(--info-fg)}
+#layout{display:grid;grid-template-columns:190px minmax(320px,1.02fr) minmax(400px,1.15fr);gap:10px;padding:10px;align-items:start}
+@media (min-width:1500px){#layout{grid-template-columns:240px minmax(420px,1.05fr) minmax(520px,1fr)}}
+@media (min-width:1900px){#layout{grid-template-columns:280px minmax(480px,1fr) minmax(620px,1fr);gap:14px;padding:14px}}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:8px;min-width:0}
+.pane>h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 6px}
+#pages{display:flex;flex-direction:column;gap:3px}
+#pages button{display:block;width:100%;text-align:left;margin:0;padding:5px 7px;cursor:pointer;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:4px}
+#pages button:hover{background:var(--panel2);border-color:var(--line)}
+#pages button.sel{background:var(--sel);border-color:var(--accent);font-weight:600}
+#imgscroll{overflow:auto;max-height:calc(100vh - 200px);border:1px solid var(--line);background:var(--panel2)}
+#imgwrap{position:relative;display:inline-block;max-width:100%;line-height:0;user-select:none;touch-action:none}
+#img{display:block;max-width:100%;height:auto;border:1px solid var(--line-strong)}
+#ov{position:absolute;left:0;top:0;right:0;bottom:0;cursor:crosshair}
+#ov:focus{outline:2px solid var(--accent);outline-offset:-2px}
+.box{position:absolute;border:2px solid var(--accent);background:rgba(60,130,246,.18);pointer-events:none}
+.box.draw{border-color:#d33;background:rgba(220,50,50,.16)}
+.zoombar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:12px;color:var(--muted)}
+#glist{max-height:min(38vh,460px);overflow:auto;border:1px solid var(--line);border-radius:4px;margin:6px 0 8px;background:var(--panel2)}
+.gsearch{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.gsearch input{flex:1;min-width:120px}
+.gi{display:block;width:100%;text-align:left;padding:4px 7px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;font:inherit;line-height:1.35}
+.gi:hover{background:var(--chip)}
+.gi.sel{background:var(--sel);box-shadow:inset 3px 0 0 var(--accent)}
+.gi .gid{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.tag{display:inline-block;padding:0 6px;margin-left:4px;border-radius:9px;font-size:11px;background:var(--chip);color:var(--fg);vertical-align:baseline}
+.st-approved{background:var(--ok-bg);color:var(--ok-fg)}.st-partial{background:var(--warn-bg);color:var(--warn-fg)}
+.st-pending{background:var(--chip)}.st-proposed{background:var(--info-bg);color:var(--info-fg)}
+.st-confirmed{background:var(--info-bg);color:var(--info-fg);outline:1px dashed var(--info-fg)}
+.st-revoked{background:var(--err-bg);color:var(--err-fg)}.st-deferred{background:var(--info-bg);color:var(--info-fg)}
+.st-conflict{background:var(--err-fg);color:var(--err-bg)}
+.src-missing{background:var(--warn-bg);color:var(--warn-fg);border:1px solid var(--warn-line);padding:6px 8px;border-radius:4px;margin:6px 0}
+.src-manual{background:var(--info-bg);color:var(--info-fg);border:1px solid var(--info-fg);padding:6px 8px;border-radius:4px;margin:6px 0;opacity:.95}
+.member{border:1px solid var(--line);margin:4px 0;border-radius:4px;background:var(--panel)}
+.member.bad{border-color:var(--err-fg);border-width:2px}
+.member.dup{border-style:dashed}
+.mh{background:var(--panel2);padding:3px 7px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mh b{color:var(--fg);font-family:var(--mono);font-weight:600}
+.mbody{padding:6px 8px;overflow-x:auto}
+pre.mt{margin:0;padding:6px 8px;white-space:pre-wrap;word-break:break-word;font:12px/1.45 var(--mono);color:var(--fg);background:var(--panel2);border-radius:3px}
+pre.empty{color:var(--muted);font-style:italic}
+pre.orig{border-left:3px solid var(--warn-line)}
+details.rawbox{margin:4px 0 0}
+details.rawbox>summary{cursor:pointer;font-size:11.5px;color:var(--muted);padding:2px 0;user-select:none}
+details.rawbox>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.unsup{display:inline-block;margin-top:4px;font-size:11.5px;color:var(--warn-fg);background:var(--warn-bg);border:1px solid var(--warn-line);padding:1px 6px;border-radius:3px}
+.math{font-family:var(--serif);font-size:1.06em;white-space:normal;line-height:1.5}
+.math .mvar{font-style:italic}
+.math .mop{font-style:normal}
+.math.bad{background:var(--warn-bg);border:1px dashed var(--warn-line);padding:1px 4px;border-radius:3px}
+.dmath{display:block;margin:6px 0;text-align:center;font-family:var(--serif);font-size:1.1em;overflow-x:auto}
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.94em;margin:0 .18em}
+.frac>span:first-child{border-bottom:1px solid currentColor;padding:0 .3em}
+.frac>span:last-child{padding:0 .3em}
+.sqrt{border-top:1px solid currentColor;padding:0 .15em}
+table.mtable{border-collapse:collapse;margin:6px 0;font-family:var(--serif);font-size:1.05em}
+table.mtable td,table.mtable th{border:1px solid var(--line-strong);padding:3px 12px;text-align:center;min-width:2.2em;height:1.9em}
+table.mtable th{background:var(--panel2);font-weight:600}
+table.mtable tr.hl td{border-top:2px solid var(--line-strong)}
+table.mtable td.ecell,table.mtable th.ecell{background:var(--empty)}
+.tblwrap{overflow-x:auto;margin:4px 0}
+button{cursor:pointer;font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line-strong);border-radius:4px;padding:4px 9px}
+button:hover:not(:disabled){background:var(--chip)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,#ov:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.actions{margin:6px 0}
+.actions button{margin:2px 5px 2px 0}
+.hint{border:1px solid var(--warn-line);background:var(--warn-bg);color:var(--warn-fg);padding:5px 8px;margin:5px 0;border-radius:4px}
+.hint select,.hint input{font:inherit;margin:2px 4px 2px 0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:3px;padding:2px 4px}
+.panel{border:1px solid var(--line);background:var(--panel2);padding:7px 8px;margin:6px 0;border-radius:4px}
+textarea{width:100%;min-height:90px;font:12px/1.45 var(--mono);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:3px;padding:5px}
+#modal{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.58);z-index:10;overflow:auto}
+#modal.open{display:block}
+#dlg{background:var(--panel);color:var(--fg);max-width:880px;margin:28px auto;padding:14px 16px;border-radius:6px;border:1px solid var(--line-strong);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#dlg h3{margin:0 0 6px;font-size:16px}
+#dlg .scroll{max-height:44vh;overflow:auto;border:1px solid var(--line);padding:4px;margin:6px 0;border-radius:4px;background:var(--panel2)}
+#dlg label{display:block;margin:4px 0;font-size:13px}
+#dlg input[type=checkbox]{vertical-align:-2px;margin-right:4px}
+.small{font-size:12px;color:var(--muted)}
+.warn{color:var(--err-fg);font-weight:600}
+.kbd{font-family:var(--mono);font-size:11.5px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:3px;padding:0 4px;background:var(--panel2)}
+</style>
+</head>
+<body>
+<header>
+<h1>SciencePDF Review</h1>
+<span id="doctitle"></span>
+<label class="small">Actor (Selbstangabe) <input id="actor" maxlength="128" size="16" autocomplete="off" aria-label="Actor, Selbstangabe"></label>
+<div id="prog"><div id="progbar"><div id="progfill"></div></div><span id="progtext">–</span></div>
+<span id="stats">Statistik wird geladen …</span>
+<label class="small">Darstellung <select id="theme" aria-label="Farbschema"><option value="auto">Auto</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
+<label class="small"><input type="checkbox" id="showraw"> Rohcode zusätzlich immer zeigen</label>
+<span class="small" id="keys"><span class="kbd">j</span>/<span class="kbd">k</span> Gruppe · <span class="kbd">/</span> Suche · <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> senden · <span class="kbd">Esc</span> schließen</span>
+</header>
+<div id="banner" role="alert" aria-live="assertive"></div>
+<div id="layout">
+<div class="pane"><h2>Seiten</h2><div id="pages"></div></div>
+<div class="pane">
+<h2>Originalseite</h2>
+<div class="zoombar"><span id="imginfo"></span>
+  <button id="zout" title="Verkleinern">−</button><button id="zin" title="Vergrößern">+</button>
+  <button id="zfit" title="Ganze Seite einpassen">einpassen</button><span id="zlevel">100 %</span>
+</div>
+<div id="imgscroll"><div id="imgwrap"><img id="img" alt="Originalseite" draggable="false"><div id="ov" tabindex="0" role="application" aria-label="Originalseite: Rechteck mit der Maus aufziehen, Pfeiltasten verschieben, Shift plus Pfeiltasten vergrößern"></div></div></div>
+<div class="small" id="imghelp">Ziehen = Region aufziehen. Bei Fokus auf dem Bild: Pfeiltasten verschieben die Region, Shift+Pfeiltasten ändern die Größe, Alt = 1 px.</div>
+</div>
+<div class="pane">
+<h2>Prüfeinheiten (Gruppen)</h2>
+<div class="small">Technische Prüfeinheiten, keine Aussage über wissenschaftliche Vollständigkeit. Ein Receipt belegt nur die Auslieferung, nicht die Anzeige.</div>
+<div class="gsearch">
+  <label class="small">Status <select id="gfilter" aria-label="Statusfilter"><option value="">alle</option></select></label>
+  <input id="gtext" type="search" placeholder="Suche in Gruppen-IDs und Texten (/)" aria-label="Gruppensuche">
+</div>
+<div id="groupsum" class="small"></div>
+<div id="glist" role="listbox" aria-label="Gruppen"></div>
+<div id="gdetail"></div>
+</div>
+</div>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="dlgtitle"><div id="dlg"></div></div>
+<script>
+'use strict';
+const STATES=['pending','proposed','confirmed','approved','partial','deferred','conflict','revoked'];
+// Anzeige der Zustaende: der Servername bleibt sichtbar, die Glosse sagt, was er bedeutet.
+const STATE_LABELS={pending:'pending · offen, nichts bestätigt',proposed:'proposed · Vorschlag, keine Bestätigung, NICHT freigegeben',
+  confirmed:'confirmed · bestätigt, NICHT freigegeben',approved:'approved · freigegeben',
+  partial:'partial · teilweise freigegeben (Altbestand)',deferred:'deferred · zurückgestellt',
+  conflict:'conflict · Konflikt, Freigabe gesperrt',revoked:'revoked · widerrufen'};
+function stateLabel(s){return STATE_LABELS[s]||s;}
+// Klartext der Aktionen: der Servername bleibt in Klammern sichtbar.
+const ACTION_LABELS={map:'Region zuordnen',confirm:'Bestätigen (keine Freigabe)',approve:'Freigeben',revoke:'Widerruf',
+  defer:'Zurückstellen',reopen:'Wieder öffnen',unmap:'Region entfernen',correct:'Korrektur',hint:'Hinweisstatus'};
+const S={token:null,pages:[],doc:{},page:null,view:null,sel:null,imgOk:false,drawBox:null,filter:'',q:'',showRaw:false,zoom:1,order:[],focusBack:null};
+
+/* ---------- Zeitmessung der Prüfarbeit ----------
+   Aktivzeit zaehlt nur bei sichtbarem Fenster und ohne Leerlauf (>60 s ohne Eingabe).
+   Gesamtzeit laeuft ab Seitenaufruf weiter; die Differenz sind Pausen. Die Meldung
+   geht an /api/pages/<seite>/time und landet ausserhalb des Nachweis-Baums. */
+const T={page:null,sid:null,active:0,last:0,lastInput:0,start:0,visible:true};
+function tNow(){return performance.now();}
+function tStart(page){
+  T.page=page;T.sid=Math.random().toString(16).slice(2,10)+Date.now().toString(16).slice(-8);
+  T.active=0;T.last=tNow();T.lastInput=T.last;T.start=Date.now();T.visible=!document.hidden;
+}
+function tTick(){
+  const now=tNow(),dt=now-T.last;T.last=now;
+  if(T.visible&&dt<5000&&(now-T.lastInput)<60000)T.active+=dt;
+}
+function tFlush(keepalive){
+  if(!T.page||!T.sid||!S.token)return;
+  const body={session_id:T.sid,active_ms:Math.round(T.active),wall_ms:Math.max(0,Date.now()-T.start)};
+  const init={method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':S.token},
+    body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',keepalive:!!keepalive};
+  try{fetch('/api/pages/'+encodeURIComponent(T.page)+'/time',init).catch(()=>{});}catch(e){}
+}
+['pointerdown','keydown','scroll','wheel'].forEach(ev=>document.addEventListener(ev,()=>{T.lastInput=tNow();},{passive:true}));
+document.addEventListener('visibilitychange',()=>{T.visible=!document.hidden;T.last=tNow();tFlush(true);});
+window.addEventListener('pagehide',()=>tFlush(true));
+setInterval(tTick,1000);
+setInterval(()=>tFlush(false),30000);
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e;}
+function clear(n){while(n.firstChild)n.removeChild(n.firstChild);}
+function banner(kind,msg){const b=$('banner');b.className=kind;b.textContent=msg;}
+function noBanner(){const b=$('banner');b.className='';b.textContent='';}
+function pageNo(id){return parseInt(String(id).replace(/\D/g,''),10);}
+
+/* ---------- Sichere Mathematik-Darstellung ----------
+   Bewusst begrenzter Renderer: feste Symbol-/Befehlstabelle, Aufbau ausschliesslich ueber
+   createElement/createTextNode (kein HTML-Einschleusen, kein externes Skript).
+   Nicht unterstuetzte Befehle werden nicht geraten: Rohcode bleibt sichtbar und wird markiert. */
+const SYM={'{':'{','}':'}',llbracket:'?',rrbracket:'?',vee:'∨',wedge:'∧',land:'∧',lor:'∨',neg:'¬',lnot:'¬',to:'→',rightarrow:'→',leftarrow:'←',
+ leftrightarrow:'↔',iff:'⇔',Leftrightarrow:'⇔',Rightarrow:'⇒',implies:'⇒',gets:'←',
+ bot:'⊥',top:'⊤',times:'×',cdot:'·',ldots:'…',cdots:'⋯',dots:'…',
+ neq:'≠',ne:'≠',leq:'≤',leqq:'≤',geq:'≥',geqq:'≥',equiv:'≡',approx:'≈',sim:'∼',propto:'∝',
+ varphi:'φ',phi:'φ',psi:'ψ',chi:'χ',alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ε',varepsilon:'ε',
+ theta:'θ',lambda:'λ',mu:'μ',nu:'ν',pi:'π',rho:'ρ',sigma:'σ',tau:'τ',omega:'ω',xi:'ξ',zeta:'ζ',eta:'η',
+ Gamma:'Γ',Delta:'Δ',Theta:'Θ',Lambda:'Λ',Xi:'Ξ',Pi:'Π',Sigma:'Σ',Phi:'Φ',Psi:'Ψ',Omega:'Ω',
+ forall:'∀',exists:'∃',nexists:'∄',in:'∈',notin:'∉',ni:'∋',emptyset:'∅',varnothing:'∅',
+ subset:'⊂',subseteq:'⊆',supset:'⊃',supseteq:'⊇',cup:'∪',cap:'∩',setminus:'∖',oplus:'⊕',otimes:'⊗',
+ sum:'∑',prod:'∏',int:'∫',partial:'∂',nabla:'∇',infty:'∞',ell:'ℓ',hbar:'ℏ', square: '□',
+ quad:'\u2003',qquad:'\u2003\u2003',',':' ',';':' ','!':'',':':' ','~':' ',
+ hline:'',left:'',right:'',langle:'⟨',rangle:'⟩',circ:'∘',div:'÷',pm:'±',mp:'∓'};
+const OPS={max:1,min:1,log:1,ln:1,sin:1,cos:1,tan:1,exp:1,lim:1,det:1,sup:1,inf:1,gcd:1};
+const FUNCS={frac:2,sqrt:1,text:1,mathrm:1,mathit:1,mathbf:1,operatorname:1,textbf:1};
+function mathErr(cmd){const e=new Error('nicht unterstützt: \\'+cmd);e.unsupported=cmd;return e;}
+function readRaw(src,i){
+  while(i<src.length&&/\s/.test(src[i]))i++;
+  if(src[i]!=='{'){const ch=src[i]||'';return{inner:ch,pos:i+1};}
+  let depth=0,j=i;
+  for(;j<src.length;j++){if(src[j]==='{')depth++;else if(src[j]==='}'){depth--;if(depth===0)return{inner:src.slice(i+1,j),pos:j+1};}}
+  return{inner:src.slice(i+1),pos:src.length};
+}
+function parseMath(src){
+  let i=0;
+  const frag=document.createDocumentFragment();
+  let buf='';
+  function flush(){if(buf){frag.appendChild(document.createTextNode(buf));buf='';}}
+  while(i<src.length){
+    const c=src[i];
+    if(c==='{'){flush();const g=readRaw(src,i-1);frag.appendChild(parseMath(g.inner));i=g.pos;continue;}
+    if(c==='}'){i++;continue;}
+    if(c==='\\'){
+      const m=/^\\([A-Za-z]+|[\s\S])/.exec(src.slice(i));
+      const name=m[1];i+=m[0].length;
+      if(name==='\\'||name==='newline'){flush();frag.appendChild(document.createElement('br'));continue;}
+      if(Object.prototype.hasOwnProperty.call(FUNCS,name)){
+        flush();const a=readRaw(src,i);i=a.pos;
+        if(name==='frac'){const b=readRaw(src,i);i=b.pos;const f=el('span','frac');
+          const n=el('span');n.appendChild(parseMath(a.inner));const d=el('span');d.appendChild(parseMath(b.inner));
+          f.appendChild(n);f.appendChild(d);frag.appendChild(f);}
+        else if(name==='sqrt'){const r=el('span','sqrt');r.appendChild(parseMath(a.inner));frag.appendChild(r);}
+        else frag.appendChild(el('span',name==='text'||name==='textbf'?'':'mop',a.inner));
+        continue;
+      }
+      if(Object.prototype.hasOwnProperty.call(OPS,name)){flush();frag.appendChild(el('span','mop',name));continue;}
+      if(Object.prototype.hasOwnProperty.call(SYM,name)){flush();const v=SYM[name];if(v)frag.appendChild(el('span','mop',v));continue;}
+      throw mathErr(name);
+    }
+    if(c==='_'||c==='^'){
+      i++;const a=readRaw(src,i);i=a.pos;
+      const s=el(c==='_'?'sub':'sup');
+      if(a.inner)s.appendChild(parseMath(a.inner));
+      flush();frag.appendChild(s);continue;
+    }
+    if(/[A-Za-z]/.test(c)){flush();frag.appendChild(el('span','mvar',c));i++;continue;}
+    if(c===' '){buf+=' ';i++;continue;}
+    buf+=c;i++;
+  }
+  flush();
+  return frag;
+}
+function arrayTable(src){
+  const m=/\\begin\{array\}\s*\{([^}]*)\}([\s\S]*?)\\end\{array\}/.exec(src);
+  if(!m)throw mathErr('array');
+  const spec=m[1].replace(/\s/g,''),body=m[2];
+  const aligns=[];const bars=[];
+  for(const ch of spec){if(ch==='l'||ch==='c'||ch==='r')aligns.push(ch);else if(ch==='|')bars.push(aligns.length);}
+  const t=el('table','mtable');
+  body.split(/\\\\/).forEach(raw=>{
+    if(!raw.trim())return;
+    const hl=/\\hline/.test(raw);
+    const cells=raw.replace(/\\hline/g,'').split('&');
+    if(cells.length===1&&!cells[0].trim())return;
+    const tr=el('tr',hl?'hl':'');
+    cells.forEach((ctext,j)=>{
+      const td=el('td');
+      const cell=ctext.replace(/^[\s\n]+|[\s\n]+$/g,'');
+      const al=aligns[j];td.style.textAlign=al==='l'?'left':al==='r'?'right':'center';
+      if(cell===''){td.className='ecell';td.title='leere Zelle';td.setAttribute('aria-label','leere Zelle');}
+      else if(cell.indexOf('$')>=0)td.appendChild(richNodes(cell));
+      else td.appendChild(mathInline(cell));
+      if(bars.includes(j))td.style.borderLeft='2px solid var(--line-strong)';
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  return t;
+}
+function htmlTable(text){
+  const doc=new DOMParser().parseFromString(String(text),'text/html');
+  const t=doc.querySelector('table');
+  if(!t||!t.querySelector('tr'))return null;
+  const out=el('table','mtable');
+  Array.from(t.querySelectorAll('tr')).forEach((tr,ri)=>{
+    const r=el('tr');
+    Array.from(tr.querySelectorAll('th,td')).forEach(c=>{
+      const isHead=c.tagName.toLowerCase()==='th'||ri===0;
+      const cell=el(isHead?'th':'td');
+      const txt=c.textContent.replace(/^[\s\n]+|[\s\n]+$/g,'');
+      if(txt===''){cell.className='ecell';cell.title='leere Zelle';cell.setAttribute('aria-label','leere Zelle');}
+      else cell.appendChild(richNodes(txt));
+      r.appendChild(cell);
+    });
+    out.appendChild(r);
+  });
+  return out;
+}
+function mathInline(src){
+  const s=el('span','math');
+  try{s.appendChild(parseMath(src));}
+  catch(e){
+    if(!e.unsupported)throw e;
+    s.className='math bad';
+    s.appendChild(el('code',null,src));
+    s.appendChild(el('div','unsup','Nicht unterstützter Befehl „\\'+e.unsupported+'“ – Rohcode unverändert angezeigt.'));
+  }
+  return s;
+}
+function blockFor(src){
+  if(/\\begin\{array\}/.test(src)){
+    try{const w=el('div','tblwrap');w.appendChild(arrayTable(src));return w;}
+    catch(e){const d=el('div','math bad');d.appendChild(el('pre','mt',src));d.appendChild(el('div','unsup','array nicht darstellbar – Rohcode angezeigt.'));return d;}
+  }
+  return mathInline(src);
+}
+
+function renderMarkdownText(text){
+  const fragment=document.createDocumentFragment();
+  const pattern=/\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+  let last=0;
+  let match;
+
+  while((match=pattern.exec(text))!==null){
+    if(match.index>last){
+      fragment.appendChild(
+        document.createTextNode(text.slice(last,match.index))
+      );
+    }
+
+    const content=match[1]!==undefined?match[1]:match[2];
+
+    if(!content || content.trim()!==content){
+      fragment.appendChild(document.createTextNode(match[0]));
+    }else{
+      const tag=match[1]!==undefined?'strong':'em';
+      const element=document.createElement(tag);
+      element.textContent=content;
+      fragment.appendChild(element);
+    }
+
+    last=pattern.lastIndex;
+  }
+
+  if(last<text.length){
+    fragment.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  return fragment;
+}
+
+function richNodes(text){
+  const frag=document.createDocumentFragment();
+  const re=/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+  const src=String(text);
+  let last=0,m;
+  while((m=re.exec(src))){
+    if(m.index>last)frag.appendChild(renderMarkdownText(src.slice(last,m.index)));
+    if(m[1]!==undefined){const d=el('div','dmath');d.appendChild(blockFor(m[1]));frag.appendChild(d);}
+    else frag.appendChild(mathInline(m[2]));
+    last=re.lastIndex;
+  }
+  if(last<src.length)frag.appendChild(renderMarkdownText(src.slice(last)));
+  return frag;
+}
+function renderedFor(node){
+  const t=String(node.text||'');
+  if(node.kind==='table'||/^\s*<table[\s>]/i.test(t)){
+    const tb=/\\begin\{array\}/.test(t)?arrayTable(t):htmlTable(t);
+    if(!tb)return null;
+    const w=el('div','tblwrap');w.appendChild(tb);return w;
+  }
+  if(node.kind==='display_math'||/^\s*\$\$/.test(t)){const d=el('div','dmath');d.appendChild(richNodes(t));return d;}
+  const d=el('div');d.appendChild(richNodes(t));return d;
+}
+
+async function api(path,body){
+  const init={method:'GET',headers:{},cache:'no-store',credentials:'same-origin'};
+  if(body!==undefined){init.method='POST';init.headers['Content-Type']='application/json';init.headers['X-Review-Token']=S.token;init.body=JSON.stringify(body);}
+  let r;
+  try{r=await fetch(path,init);}catch(e){throw {status:0,message:'Netzwerkfehler: '+e.message};}
+  let data=null;
+  try{data=await r.json();}catch(e){data=null;}
+  if(!r.ok)throw {status:r.status,message:(data&&data.error)||('HTTP '+r.status)};
+  return data;
+}
+
+function renderMembers(g,container,nodes){
+  const by={};nodes.forEach(n=>{by[n.id]=n;});
+  const parent=by[g.id];
+  g.members.forEach((id,i)=>{
+    const n=by[id];
+    const row=el('div','member');row.dataset.memberId=id;
+    const h=el('div','mh');
+    h.appendChild(el('b',null,(i+1)+'/'+g.members.length+' · '+id));
+    h.appendChild(el('span','tag',n?n.kind:'?'));
+    h.appendChild(el('span','tag '+(n&&n.approved?'st-approved':'st-pending'),n&&n.approved?'freigegeben':'nicht freigegeben'));
+    let dup=false;
+    if(n&&parent&&id!==g.id&&n.text.trim()&&String(parent.text).indexOf(n.text.trim())>=0)dup=true;
+    if(dup){h.appendChild(el('span','tag','Teilstück des Elterntexts'));row.classList.add('dup');}
+    row.appendChild(h);
+    const body=el('div','mbody');
+    if(!n){body.appendChild(el('pre','mt','(Knoten fehlt in der Antwort!)'));row.classList.add('bad');}
+    else if(n.text.trim()===''){body.appendChild(el('pre','mt empty','(leerer Strukturknoten – keine Zeichen, aber Teil der Struktur)'));}
+    else{
+      let rn=null;
+      try{rn=renderedFor(n);}catch(e){rn=null;}
+      if(rn)body.appendChild(rn);
+      else body.appendChild(el('pre','mt',n.text));
+      const det=el('details','rawbox');
+      det.open=!!S.showRaw;
+      det.appendChild(el('summary',null,'Originalcode unverändert anzeigen ('+n.kind+')'));
+      det.appendChild(el('pre','mt',n.text));
+      body.appendChild(det);
+    }
+    row.appendChild(body);
+    if(n&&n.original!==undefined&&n.original!==n.text){
+      row.appendChild(el('div','mh','Ursprünglicher Entwurf (vor Korrektur):'));
+      row.appendChild(el('pre','mt orig',n.original));
+    }
+    container.appendChild(row);
+  });
+}
+
+/* ---------- Seiten / Statistik / Fortschritt ---------- */
+async function loadStats(){
+  try{
+    const s=await api('/api/statistics');
+    const st=Object.keys(s.scientific_units.states).sort().map(k=>k+': '+s.scientific_units.states[k]).join(', ');
+    $('stats').textContent='Prüfeinheiten '+s.scientific_units.total+' ('+st+') · Knoten freigegeben '+s.technical_nodes.approved+'/'+s.technical_nodes.total+
+      ' · Seiten vollständig '+s.pages.fully_approved+'/'+s.pages.total+' · ohne Quellregion '+s.missing_source_groups+' · Konflikte '+s.conflicts;
+  }catch(e){$('stats').textContent='Statistik nicht verfügbar: '+e.message;}
+}
+function updateProgress(){
+  const v=S.view;if(!v)return;
+  const total=v.groups.length,done=v.groups.filter(g=>g.state==='approved').length;
+  $('progfill').style.width=(total?Math.round(done/total*100):0)+'%';
+  $('progtext').textContent='Seite '+pageNo(S.page)+': '+done+'/'+total+' Gruppen freigegeben'+(total-done?(' · '+(total-done)+' nicht freigegeben'):'');
+  $('progtext').title='Freigegebene Gruppen dieser Seite / alle Gruppen dieser Seite';
+}
+function renderPageList(){
+  const box=$('pages');clear(box);
+  S.pages.forEach(p=>{
+    const b=el('button',p.id===S.page?'sel':'');
+    b.setAttribute('aria-current',p.id===S.page?'true':'false');
+    b.appendChild(el('div',null,'Seite '+pageNo(p.id)));
+    b.appendChild(el('div','small',p.id+' · '+(p.status||'?')+(p.has_hints?' · Hinweise':'')));
+    b.addEventListener('click',()=>{S.sel=null;loadPage(p.id);});
+    box.appendChild(b);
+  });
+}
+async function init(){
+  try{
+    const r=await api('/api/pages');
+    S.token=r.review_token;S.pages=r.pages;S.doc=r.document||{};
+    $('doctitle').textContent=(S.doc.title||'')+(S.doc.page_count?' ('+S.doc.page_count+' S.)':'');
+    const f=$('gfilter');STATES.forEach(s=>{const o=el('option',null,s);o.value=s;f.appendChild(o);});
+    f.addEventListener('change',()=>{S.filter=f.value;renderGroupList();});
+    $('gtext').addEventListener('input',()=>{S.q=$('gtext').value.trim().toLowerCase();renderGroupList();});
+    loadStats();
+    if(S.pages.length)await loadPage(S.pages[0].id);else banner('err','Keine Seiten im Run.');
+  }catch(e){banner('err','Start fehlgeschlagen: '+e.message);}
+}
+
+/* ---------- Seite laden (immer vollständig) ---------- */
+async function loadPage(id){
+  tFlush(true);            // Zeit der vorherigen Seite abschliessen
+  S.page=id;S.imgOk=false;S.drawBox=null;S.zoom=1;
+  renderPageList();
+  let v;
+  try{v=await api('/api/pages/'+encodeURIComponent(id)+'/engine');}
+  catch(e){banner('err','Seite '+id+' konnte nicht geladen werden: '+e.message);return;}
+  S.view=v;
+  tStart(id);              // neue Sitzung fuer diese Seite
+  if(S.sel&&!v.groups.some(g=>g.id===S.sel))S.sel=null;
+  if(!S.sel&&v.groups.length)S.sel=v.groups[0].id;
+  renderImage();renderGroupList();renderDetail();updateProgress();
+}
+function renderImage(){
+  const v=S.view,img=$('img');
+  const ok=typeof v.image_url==='string'&&/^\/api\/pages\/p[0-9]+\/image\/[0-9a-f]{64}$/.test(v.image_url);
+  S.imgOk=false;
+  $('imginfo').textContent=ok?('Bild '+v.size_px[0]+'×'+v.size_px[1]+' px · SHA '+v.image_sha256.slice(0,12)+'… · Revision '+v.revision):'KEIN gebundenes Bild';
+  if(!ok||!v.reviewable)banner('err','Seite nicht prüfbar: gebundenes Originalbild fehlt oder Seite nicht reviewbar. Aktionen gesperrt.');
+  img.onload=()=>{S.imgOk=img.naturalWidth>0;applyZoom();renderDetail();};
+  img.onerror=()=>{S.imgOk=false;banner('err','Originalbild konnte nicht geladen werden. Aktionen gesperrt.');renderDetail();};
+  if(ok)img.src=v.image_url;else img.removeAttribute('src');
+}
+function applyZoom(){
+  const img=$('img');if(!S.view)return;
+  if(S.zoom===1){img.style.width='';img.style.maxWidth='100%';}
+  else{img.style.maxWidth='none';img.style.width=Math.round(S.view.size_px[0]*S.zoom)+'px';}
+  $('zlevel').textContent=Math.round(S.zoom*100)+' %';
+  drawOverlay();
+}
+function setZoom(z){
+  S.zoom=Math.min(6,Math.max(0.5,Math.round(z*100)/100));
+  applyZoom();
+  const g=currentGroup();
+  if(g&&g.source&&Array.isArray(g.source.bbox))scrollToBox(g.source.bbox);
+}
+function scrollToBox(b){
+  const sc=$('imgscroll'),img=$('img'),k=img.clientWidth/(S.view?S.view.size_px[0]:1);
+  if(img.clientWidth<=sc.clientWidth)return;
+  const cx=(b[0]+b[2])/2*k,cy=(b[1]+b[3])/2*k;
+  sc.scrollLeft=cx-sc.clientWidth/2;sc.scrollTop=cy-sc.clientHeight/2;
+}
+function scale(){const img=$('img');return S.view&&img.clientWidth?(img.clientWidth/S.view.size_px[0]):1;}
+function placeBox(div,b){const k=scale();div.style.left=(b[0]*k)+'px';div.style.top=(b[1]*k)+'px';div.style.width=((b[2]-b[0])*k)+'px';div.style.height=((b[3]-b[1])*k)+'px';}
+function drawOverlay(){
+  const ov=$('ov');clear(ov);
+  if(!S.view||!S.imgOk)return;
+  // OCR-Blocklineatur als Orientierung: zeigt, wo die erkannten Zeilen liegen.
+  // Sie behauptet keine Zuordnung von Block zu Notiz - die bleibt Prüfgegenstand.
+  if(Array.isArray(S.view.blocks))for(const b of S.view.blocks){
+    if(!Array.isArray(b.bbox)||b.bbox.length!==4)continue;
+    const line=el('div');line.style.position='absolute';line.style.pointerEvents='none';
+    line.style.border='1px dashed rgba(120,120,120,.45)';
+    placeBox(line,b.bbox);ov.appendChild(line);
+  }
+  const g=currentGroup();
+  if(g&&g.source&&g.source.status==='manual_region'&&Array.isArray(g.source.bbox)){const d=el('div','box');placeBox(d,g.source.bbox);ov.appendChild(d);}
+  if(S.drawBox){const d=el('div','box draw');placeBox(d,S.drawBox);ov.appendChild(d);}
+}
+window.addEventListener('resize',()=>drawOverlay());
+(function(){
+  let start=null;
+  const ov=$('ov');
+  function px(ev){const r=$('img').getBoundingClientRect(),s=S.view.size_px;
+    return [Math.min(Math.max((ev.clientX-r.left)*s[0]/r.width,0),s[0]),Math.min(Math.max((ev.clientY-r.top)*s[1]/r.height,0),s[1])];}
+  ov.addEventListener('pointerdown',ev=>{if(!S.view||!S.imgOk)return;start=px(ev);ov.setPointerCapture(ev.pointerId);ov.focus();});
+  ov.addEventListener('pointermove',ev=>{if(!start)return;const p=px(ev);
+    S.drawBox=[Math.round(Math.min(start[0],p[0])),Math.round(Math.min(start[1],p[1])),Math.round(Math.max(start[0],p[0])),Math.round(Math.max(start[1],p[1]))];drawOverlay();});
+  ov.addEventListener('pointerup',()=>{start=null;if(S.drawBox&&(S.drawBox[2]-S.drawBox[0]<2||S.drawBox[3]-S.drawBox[1]<2))S.drawBox=null;drawOverlay();renderDetail();});
+  ov.addEventListener('pointercancel',()=>{start=null;});
+  ov.addEventListener('keydown',ev=>{
+    if(!S.view||!S.imgOk)return;
+    const map={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const d=map[ev.key];if(!d)return;
+    ev.preventDefault();
+    const step=ev.altKey?1:5,w=S.view.size_px[0],h=S.view.size_px[1];
+    let b=S.drawBox?S.drawBox.slice():[Math.round(w*0.1),Math.round(h*0.1),Math.round(w*0.4),Math.round(h*0.25)];
+    if(ev.shiftKey){b[2]=Math.min(w,b[2]+d[0]*step);b[3]=Math.min(h,b[3]+d[1]*step);if(b[2]-b[0]<2||b[3]-b[1]<2)return;}
+    else{b=[Math.min(Math.max(b[0]+d[0]*step,0),w-2),Math.min(Math.max(b[1]+d[1]*step,0),h-2),Math.min(Math.max(b[2]+d[0]*step,2),w),Math.min(Math.max(b[3]+d[1]*step,2),h)];}
+    S.drawBox=b;drawOverlay();renderDetail();
+  });
+})();
+$('zin').addEventListener('click',()=>setZoom(S.zoom*1.25));
+$('zout').addEventListener('click',()=>setZoom(S.zoom/1.25));
+$('zfit').addEventListener('click',()=>setZoom(1));
+$('imgscroll').addEventListener('wheel',ev=>{
+  if(!(ev.ctrlKey||ev.metaKey))return;
+  ev.preventDefault();setZoom(S.zoom*(ev.deltaY<0?1.12:1/1.12));
+},{passive:false});
+
+/* ---------- Gruppen ---------- */
+function currentGroup(){return (S.view&&S.view.groups.find(g=>g.id===S.sel))||null;}
+function groupMatches(g){
+  if(S.filter&&g.state!==S.filter)return false;
+  if(!S.q)return true;
+  if(g.id.toLowerCase().indexOf(S.q)>=0||g.kind.toLowerCase().indexOf(S.q)>=0)return true;
+  return g.members.some(id=>{const n=S.view.nodes.find(x=>x.id===id);return n&&String(n.text).toLowerCase().indexOf(S.q)>=0;});
+}
+function renderGroupList(){
+  const box=$('glist');clear(box);
+  const vis=S.view.groups.filter(groupMatches);
+  S.order=vis.map(g=>g.id);
+  vis.forEach(g=>{
+    const approved=g.members.filter(id=>{const n=S.view.nodes.find(x=>x.id===id);return n&&n.approved;}).length;
+    const b=el('button','gi'+(g.id===S.sel?' sel':''));
+    b.dataset.groupId=g.id;b.setAttribute('role','option');b.setAttribute('aria-selected',g.id===S.sel?'true':'false');
+    b.appendChild(el('b',null,g.id));b.appendChild(el('span','gid',' '+g.kind));
+    b.appendChild(document.createTextNode(' · '+approved+'/'+g.members.length+' freigegeben '));
+    const stTag=el('span','tag st-'+g.state,g.state);stTag.title=stateLabel(g.state);b.appendChild(stTag);
+    b.appendChild(el('span','tag '+(g.source.status==='missing'?'src-missing':'src-manual'),g.source.status==='missing'?'Quelle fehlt':'manuelle Region'));
+    if(g.conflict)b.appendChild(el('span','tag st-conflict','Konflikt'));
+    b.addEventListener('click',()=>selectGroup(g.id));
+    box.appendChild(b);
+  });
+  $('groupsum').textContent=vis.length+' von '+S.view.groups.length+' Gruppen sichtbar'+
+    (S.filter?' · Status '+S.filter:'')+(S.q?' · Suche aktiv':'');
+}
+function selectGroup(id){
+  S.sel=id;S.drawBox=null;renderGroupList();renderDetail();drawOverlay();
+  const g=currentGroup();
+  if(g&&g.source&&Array.isArray(g.source.bbox))scrollToBox(g.source.bbox);
+  const btn=document.querySelector('.gi.sel');if(btn&&btn.scrollIntoView)btn.scrollIntoView({block:'nearest'});
+}
+function moveGroup(delta){
+  if(!S.order.length)return;
+  const i=S.order.indexOf(S.sel);
+  if(i<0){selectGroup(S.order[0]);return;}
+  const j=Math.min(S.order.length-1,Math.max(0,i+delta));
+  if(j!==i)selectGroup(S.order[j]);
+}
+function canAct(g){return !!(S.view&&S.view.reviewable&&S.imgOk&&g);}
+function renderDetail(){
+  const box=$('gdetail');clear(box);
+  const g=currentGroup();
+  if(!g){box.textContent='Keine Gruppe ausgewählt.';return;}
+  const nodes=S.view.nodes;
+  const h=el('h3',null,g.id+' · '+g.kind);const hTag=el('span','tag st-'+g.state,g.state);hTag.title=stateLabel(g.state);h.appendChild(hTag);box.appendChild(h);
+  const stateLine=el('div','small','Zustand: '+stateLabel(g.state));stateLine.id='gstate';stateLine.dataset.state=g.state;box.appendChild(stateLine);
+  if(g.state==='proposed')box.appendChild(el('div','warn','proposed ist ein Vorschlag: die Einheit ist bestätigbar, aber NICHT freigegeben. Erst „Bestätigen (keine Freigabe)“, danach „Freigeben“.'));
+  if(g.state==='confirmed')box.appendChild(el('div','src-manual','confirmed: Inhalt bestätigt, aber NICHT freigegeben. Freigeben ist ein eigener, zweiter Schritt.'));
+  box.appendChild(el('div','small','Seite '+pageNo(S.page)+' · Revision '+S.view.revision+' · '+g.members.length+' Mitglieder · '+(g.structural?'strukturell belegte Gruppe':'Einzelknoten')+' · darstellbar: '+(g.renderable?'ja':'nein')));
+  if(g.conflict)box.appendChild(el('div','warn','Konflikt zwischen Eltern- und Kindtexten: Freigabe gesperrt, nur Korrektur möglich.'));
+  if(g.source.status==='missing')box.appendChild(el('div','src-missing','Quellregion FEHLT. Eine Freigabe ohne Region erzeugt keinen Verifikationsnachweis.'));
+  else box.appendChild(el('div','src-manual','Manuelle Region (gilt für die ganze Gruppe, kein Zellnachweis): ['+g.source.bbox.join(', ')+'] · '+g.source.actor+' · '+g.source.at+' · '+g.source.reason));
+  const parent=nodes.find(n=>n.id===g.id);
+  if(parent&&String(parent.text).trim()!==''){
+    const pv=el('div','panel');
+    pv.appendChild(el('b',null,'Darstellung des Elterntexts (aus dem gespeicherten Text aufgebaut, keine neue Extraktion)'));
+    let rn=null;
+    try{rn=renderedFor(parent);}catch(e){rn=null;}
+    if(rn)pv.appendChild(rn);
+    else pv.appendChild(el('div','small','Für diesen Knoten gibt es keine gerenderte Darstellung; der Originalcode steht bei den Mitgliedern.'));
+    const det=el('details','rawbox');det.open=S.showRaw;
+    det.appendChild(el('summary',null,'Originalcode des Elterntexts unverändert anzeigen'));
+    det.appendChild(el('pre','mt',parent.text));
+    pv.appendChild(det);
+    box.appendChild(pv);
+  }
+  box.appendChild(el('b',null,'Alle Mitglieder ('+g.members.length+')'));
+  const ml=el('div');renderMembers(g,ml,nodes);box.appendChild(ml);
+  renderHints(g,box);
+  renderActions(g,box);
+}
+function renderHints(g,box){
+  box.appendChild(el('b',null,'Hinweise der Seite (unabhängig von Freigaben; kein Hinweis heißt nicht „korrekt“)'));
+  if(!S.view.hints.length){box.appendChild(el('div','small','Keine Hinweise.'));return;}
+  S.view.hints.forEach(hh=>{
+    const cur=(g.hint_states[hh.id]||{}).state||'open';
+    const d=el('div','hint');
+    d.appendChild(el('div',null,(hh.hint.type||'?')+' – '+(hh.hint.message||'')));
+    d.appendChild(el('div','small','Status für diese Gruppe: '+cur));
+    const sel=el('select');['open','acknowledged','dismissed','resolved'].forEach(s=>{const o=el('option',null,s);o.value=s;if(s===cur)o.selected=true;sel.appendChild(o);});
+    const reason=el('input');reason.placeholder='Begründung (Pflicht)';reason.size=24;
+    const b=el('button',null,'Hinweisstatus setzen');b.disabled=!canAct(g);
+    b.addEventListener('click',()=>openDialog(g,{action:'hint',title:'Hinweisstatus setzen: '+sel.value,reason:reason.value,needReason:true,extras:()=>({hint_id:hh.id,hint_state:sel.value})}));
+    d.appendChild(sel);d.appendChild(reason);d.appendChild(b);box.appendChild(d);
+  });
+}
+function renderActions(g,box){
+  const a=el('div','actions panel');a.appendChild(el('b',null,'Aktionen (jede öffnet eine vollständige Vorschau aller Mitglieder)'));a.appendChild(el('br'));
+  const ok=canAct(g);
+  function btn(label,enabled,fn,action){const b=el('button',null,label);b.disabled=!(ok&&enabled);if(action)b.dataset.action=action;b.addEventListener('click',fn);a.appendChild(b);return b;}
+  // Freigabe ist serverseitig zweistufig: `confirm` (proposed -> confirmed) ist KEINE Freigabe,
+  // erst `approve` (confirmed -> approved) gibt frei. Die UI bietet bewusst keinen
+  // Ein-Klick-Weg aus `proposed` an, auch wenn der Server ihn belegt ablehnen wuerde.
+  a.appendChild(el('div','small','Zwei getrennte Schritte: „Bestätigen“ schreibt confirm und ergibt confirmed — das ist KEINE Freigabe. „Freigeben“ schreibt approve und ist nur aus confirmed möglich.'));
+  btn('1. Bestätigen (keine Freigabe) …',g.state==='proposed'&&!g.conflict&&g.renderable,()=>openDialog(g,{action:'confirm',title:'Schritt 1 von 2: bestätigen (keine Freigabe)',confirmStep:true}),'confirm');
+  btn('2. Freigeben …',g.state==='confirmed'&&!g.conflict&&g.renderable,()=>openDialog(g,{action:'approve',title:'Schritt 2 von 2: freigeben',extras:ctx=>({ack_missing_source:!!ctx.ack})}),'approve');
+  btn('Freigabe widerrufen …',['confirmed','approved','partial'].includes(g.state),()=>openDialog(g,{action:'revoke',title:'Freigabe widerrufen',needReason:true}),'revoke');
+  btn('Zurückstellen …',g.state!=='deferred',()=>openDialog(g,{action:'defer',title:'Zurückstellen',needReason:true}),'defer');
+  btn('Wieder öffnen …',g.state==='deferred',()=>openDialog(g,{action:'reopen',title:'Zurückgestellte Gruppe wieder öffnen'}),'reopen');
+  btn('Manuelle Region entfernen …',g.source.status==='manual_region'&&['proposed','confirmed'].includes(g.state),()=>openDialog(g,{action:'unmap',title:'Manuelle Region entfernen',needReason:true}),'unmap');
+  box.appendChild(a);
+  const parent=S.view.nodes.find(n=>n.id===g.id);
+  const c=el('div','panel');c.appendChild(el('b',null,'Elterntext korrigieren'));
+  c.appendChild(el('div','small','Der Elterntext ist die Autorität; Kindtexte werden serverseitig neu erzeugt. Strukturänderungen (neue/entfallene Zeilen oder Zellen) werden mit 422 abgewiesen. Nach einer Korrektur ist die Gruppe nicht freigegeben.'));
+  const ta=el('textarea');ta.value=parent?parent.text:'';ta.spellcheck=false;ta.setAttribute('aria-label','Neuer Elterntext');c.appendChild(ta);
+  const pv=el('div','panel');pv.style.background='var(--panel)';pv.appendChild(el('div','small','Vorschau der aktuellen Eingabe (nur Anzeige, nichts gespeichert):'));
+  const pvbody=el('div');pv.appendChild(pvbody);
+  const upd=()=>{clear(pvbody);let rn=null;try{rn=renderedFor({kind:g.kind,text:ta.value});}catch(e){rn=null;}
+    if(rn)pvbody.appendChild(rn);else pvbody.appendChild(el('pre','mt',ta.value));};
+  ta.addEventListener('input',upd);upd();c.appendChild(pv);
+  const cb=el('button',null,'Korrektur prüfen …');cb.disabled=!(ok&&parent);
+  cb.addEventListener('click',()=>openDialog(g,{action:'correct',title:'Korrektur senden',oldText:parent.text,newText:ta.value,extras:()=>({text:ta.value})}));
+  c.appendChild(cb);box.appendChild(c);
+  const m=el('div','panel');m.appendChild(el('b',null,'Manuelle Quellregion'));
+  m.appendChild(el('div','small','Rechteck im Originalbild aufziehen (Bildpixel; die Anzeigeskalierung wird zurückgerechnet). Gilt für die gesamte Gruppe und ersetzt keinen Zellnachweis.'));
+  m.appendChild(el('div',null,S.drawBox?'Gezeichnet (xyxy px): ['+S.drawBox.join(', ')+']':'Noch keine Region gezeichnet.'));
+  const mr=el('input');mr.placeholder='Begründung (Pflicht)';mr.size=28;mr.setAttribute('aria-label','Begründung für die Region');m.appendChild(mr);
+  const mb=el('button',null,'Region zuordnen …');mb.disabled=!(ok&&S.drawBox);mb.id='mapbtn';mb.dataset.action='map';
+  mb.addEventListener('click',()=>openDialog(g,{action:'map',title:'Manuelle Region zuordnen',reason:mr.value,needReason:true,box:S.drawBox.slice(),extras:()=>({bbox:S.drawBox.slice()})}));
+  m.appendChild(mb);box.appendChild(m);
+}
+
+/* ---------- Bestätigungsdialog (explizite, ehrliche Attestierung) ---------- */
+function openDialog(g,cfg){
+  noBanner();
+  const dlg=$('dlg');clear(dlg);
+  S.focusBack=document.activeElement;
+  const members=g.members.slice(),rev=S.view.revision,snapshot=g.snapshot,receipt=JSON.parse(JSON.stringify(g.receipt)),page=S.page;
+  const t=el('h3',null,cfg.title);t.id='dlgtitle';dlg.appendChild(t);
+  const meta=el('div',null,'Seite '+pageNo(page)+' · Gruppe '+g.id+' ('+g.kind+') · Zustand '+stateLabel(g.state)+' · '+members.length+' Mitglieder · Revision '+rev);
+  meta.id='dlgstate';meta.dataset.state=g.state;dlg.appendChild(meta);
+  if(cfg.confirmStep)dlg.appendChild(el('div','warn','Schritt 1 ist KEINE Freigabe: confirm ergibt confirmed. Die Freigabe (approve -> approved) muss danach als eigener zweiter Schritt erteilt werden.'));
+  if(cfg.action==='approve')dlg.appendChild(el('div','src-manual','Schritt 2: approve ist die Freigabe (confirmed -> approved) und wird im Journal getrennt von der Bestätigung geführt.'));
+  dlg.appendChild(g.source.status==='missing'?el('div','src-missing','Quellstatus: Region FEHLT.'):el('div','src-manual','Quellstatus: manuelle Region ['+g.source.bbox.join(', ')+'] (Gruppenebene).'));
+  if(cfg.action==='map'&&cfg.box)dlg.appendChild(el('div',null,'Neue Region (xyxy px): ['+cfg.box.join(', ')+']'));
+  if(cfg.action==='correct'){
+    const pv=el('div','panel');pv.appendChild(el('b',null,'Neuer Elterntext – Darstellung'));
+    let rn=null;try{rn=renderedFor({kind:g.kind,text:cfg.newText});}catch(e){rn=null;}
+    if(rn)pv.appendChild(rn);
+    dlg.appendChild(pv);
+    dlg.appendChild(el('b',null,'Neuer Elterntext (Rohcode)'));dlg.appendChild(el('pre','mt',cfg.newText));
+  }
+  dlg.appendChild(el('b',null,'Vollständiger aktueller Inhalt aller '+members.length+' Mitglieder'));
+  const sc=el('div','scroll');sc.id='dlgmembers';renderMembers(g,sc,S.view.nodes);dlg.appendChild(sc);
+  let ack=null,reason=null;
+  if(cfg.action==='approve'&&g.source.status==='missing'){
+    const l=el('label');ack=el('input');ack.type='checkbox';l.appendChild(ack);
+    l.appendChild(document.createTextNode(' Ich nehme zur Kenntnis, dass KEINE Quellregion vorliegt (ack_missing_source). Das erzeugt keine Region und keinen Verifikationsnachweis.'));
+    dlg.appendChild(l);
+  }
+  if(cfg.needReason){reason=el('input');reason.size=50;reason.placeholder='Begründung (Pflicht)';reason.value=cfg.reason||'';reason.id='dlgreason';reason.setAttribute('aria-label','Begründung');dlg.appendChild(reason);dlg.appendChild(el('br'));}
+  const actor=el('input');actor.size=24;actor.placeholder='Actor';actor.value=$('actor').value;actor.setAttribute('aria-label','Actor');dlg.appendChild(el('span',null,'Actor: '));dlg.appendChild(actor);dlg.appendChild(el('br'));
+  const att=el('input');att.type='checkbox';const al=el('label');al.appendChild(att);
+  al.appendChild(document.createTextNode(' Ich habe die Originalseite und alle '+members.length+' oben angezeigten Mitglieder angesehen und löse diese Aktion bewusst selbst aus (human_confirmed). Der Server kann das nicht prüfen.'));
+  dlg.appendChild(al);
+  const err=el('div','warn');err.setAttribute('role','alert');dlg.appendChild(err);
+  const row=el('div');const send=el('button',null,'Senden');const cancel=el('button',null,'Abbrechen');send.disabled=true;
+  send.id='dlgsend';send.dataset.action=cfg.action;
+  row.appendChild(send);row.appendChild(cancel);dlg.appendChild(row);
+  function refresh(){
+    send.disabled=!(att.checked&&actor.value.trim().length>=1&&actor.value.trim().length<=128&&S.imgOk&&(!ack||ack.checked)&&(!reason||reason.value.trim().length>=1));
+  }
+  [att,actor,ack,reason].forEach(x=>{if(x){x.addEventListener('input',refresh);x.addEventListener('change',refresh);}});
+  cancel.addEventListener('click',closeDialog);
+  send.addEventListener('click',async()=>{
+    const shown=Array.from(sc.querySelectorAll('[data-member-id]')).map(n=>n.dataset.memberId);
+    if(shown.length!==members.length||shown.some((x,i)=>x!==members[i])||!S.imgOk){err.textContent='Anzeige unvollständig: nichts gesendet.';return;}
+    const payload={action:cfg.action,group_id:g.id,revision:rev,snapshot:snapshot,receipt:receipt,displayed:shown,actor:actor.value.trim(),human_confirmed:true};
+    Object.assign(payload,cfg.extras?cfg.extras({ack:ack?ack.checked:false}):{});
+    if(reason)payload.reason=reason.value.trim();
+    $('actor').value=payload.actor;
+    send.disabled=true;err.textContent='';
+    try{
+      await api('/api/pages/'+encodeURIComponent(page)+'/engine',payload);
+      tFlush(false);         // Aktion abgeschlossen: Aktivzeit sofort melden
+      closeDialog();
+      banner('info','Aktion „'+(ACTION_LABELS[cfg.action]||cfg.action)+'“ ('+cfg.action+') gespeichert. Seite wird vollständig neu geladen; alte Receipts sind ungültig.');
+      await loadPage(page);loadStats();
+    }catch(e){
+      if(e.status===409){
+        closeDialog();
+        banner('err','409 – Zustand veraltet oder nicht erlaubt: '+e.message+'. Es wurde nichts gespeichert und nichts wiederholt. Seite wird neu geladen, bitte erneut prüfen.');
+        await loadPage(page);loadStats();
+      }else if(e.status===422){
+        err.textContent='422 – Änderung abgewiesen (Struktur ändert sich, nicht erzwingbar; separater Strukturreview nötig): '+e.message;send.disabled=false;
+      }else{
+        err.textContent='Fehler '+e.status+': '+e.message;send.disabled=false;
+      }
+    }
+  });
+  $('modal').className='open';
+  const first=dlg.querySelector('input[type=checkbox],input,select')||cancel;
+  setTimeout(()=>{try{first.focus();}catch(e){}},0);
+}
+function closeDialog(){
+  const m=$('modal');
+  if(m.className!=='open')return;
+  m.className='';clear($('dlg'));
+  if(S.focusBack&&S.focusBack.focus){try{S.focusBack.focus();}catch(e){}}
+}
+document.addEventListener('keydown',ev=>{
+  const open=$('modal').className==='open';
+  if(ev.key==='Escape'){if(open){ev.preventDefault();closeDialog();}return;}
+  if(open){
+    if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){
+      ev.preventDefault();
+      const b=Array.from($('dlg').querySelectorAll('button')).find(x=>x.textContent==='Senden');
+      if(b&&!b.disabled)b.click();
+      return;
+    }
+    if(ev.key==='Tab'){
+      const f=Array.from($('dlg').querySelectorAll('button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])')).filter(x=>!x.disabled&&x.offsetParent!==null);
+      if(!f.length)return;
+      const first=f[0],last=f[f.length-1];
+      if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus();}
+      else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus();}
+    }
+    return;
+  }
+  const tg=ev.target||{};
+  const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName||'');
+  if(ev.key==='/'&&!typing){ev.preventDefault();$('gtext').focus();return;}
+  if(typing)return;
+  if(ev.key==='j'||ev.key==='ArrowDown'){ev.preventDefault();moveGroup(1);}
+  else if(ev.key==='k'||ev.key==='ArrowUp'){ev.preventDefault();moveGroup(-1);}
+});
+
+/* ---------- Darstellung / Theme ---------- */
+const THEME_KEY='sciencepdf-review-theme';
+function applyTheme(mode){
+  const root=document.documentElement;
+  if(mode==='auto')root.removeAttribute('data-theme');else root.setAttribute('data-theme',mode);
+  $('theme').value=mode;
+  try{localStorage.setItem(THEME_KEY,mode);}catch(e){}
+}
+$('theme').addEventListener('change',()=>applyTheme($('theme').value));
+(function(){
+  let mode='auto';
+  try{mode=localStorage.getItem(THEME_KEY)||'auto';}catch(e){}
+  const requested=new URLSearchParams(location.hash.slice(1)).get('theme');
+  if(['auto','light','dark'].indexOf(requested)>=0)mode=requested;
+  if(['auto','light','dark'].indexOf(mode)<0)mode='auto';
+  applyTheme(mode);
+})();
+$('showraw').addEventListener('change',()=>{S.showRaw=$('showraw').checked;renderDetail();});
+init();
+</script>
+</body>
+</html>

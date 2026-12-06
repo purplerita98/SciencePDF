@@ -1,0 +1,14 @@
+[
+["recip","Unter welcher Voraussetzung hat eine formale Potenzreihe einen Kehrwert, und ist er eindeutig?","reciprocal",["if and only if","unique"],["Proposition 2.1"],[40]],
+["shift","Wodurch unterscheidet sich die Verschiebung um eins bei EGF und gewöhnlicher Reihe?","displacement of the subscript",["operator D","f(0)"],["a_{n+1}","ordinary power series"],[50]],
+["bell","Welche Differentialgleichung entsteht für die Bell-EGF und welche Anfangsbedingung fixiert die Lösung?","Bell numbers",["B' = e^x B","B(0) = 1"],["equation that we must solve","re-proof"],[53]],
+["radius","Wo konvergiert die Reihe, und wie wird der Radius aus den Koeffizienten bestimmt?","radius of convergence",["converges if","limsup"],["Theorem 2.19","(2.24)"],[56,57]],
+["limsup","Welche zwei Eigenschaften verlangt Wilf für einen endlichen Limes superior?","limit superior",["all but finitely many","infinitely many"],["Definition 2.20"],[57]],
+["harmonic","Welche gewöhnliche Erzeugende ergibt sich für die harmonischen Zahlen?","harmonic numbers",["log","H_n"],["opsgf of the harmonic numbers"],[48]],
+["fib","Wie lautet die Fibonacci-Teilsumme und für welche n gilt sie?","Fibonacci numbers",["F_{n+2} - 1","n \u005cge 0"],["Example 2.11"],[48]],
+["roots","Wie blendet der Mittelwert bei x und minus x ungerade Potenzen aus?","square roots of unity",["n is even","n is odd"],["f(-x)","square roots of unity"],[62]],
+["sine","Welcher Summand steht in (2.36) und wie wechselt sein Vorzeichen?","(2.36)",["(-1)^n","(2n+1)!"],["sin x"],[64]],
+["dir","Wie lautet die Dirichlet-Erzeugende und welche Bedingung erfüllen die Indizes bei ihrer k-ten Potenz?","Dirichlet series generating function",["a_n}{n^s}","n_1 \u005ccdots n_k = n"],["Definition 2.27","kth power"],[68,69]],
+["negative1","Welche Fassung der Poincaré-Vermutung beweist Wilf hier?","Poincare conjecture",[],["Poincaré","Ricci flow"],[]],
+["negative2","Wie definiert der Abschnitt das Lebesgue-Maß?","Lebesgue measure",[],["Lebesgue measure","outer measure"],[]]
+]

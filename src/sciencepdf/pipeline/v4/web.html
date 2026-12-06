@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SciencePDF v4 · Review</title>
+<style>
+:root {color-scheme: light dark; font: 16px/1.5 system-ui; --edge: #858585; --accent: #2777aa; --bg: #1a1a2e; --surface: #16213e; --text: #e8e8e8; --muted: #a0a0a0; --border: #2d2d44; --success: #4ade80; --warning: #fbbf24; --error: #ef4444}
+* {box-sizing: border-box}
+body {margin: 0; background: var(--bg); color: var(--text); font: inherit}
+header, aside, main {padding: 1rem}
+header {border-bottom: 1px solid var(--border); padding: 1rem 1rem 0.5rem}
+h1 {font-size: 1.25rem; margin: 0 0 0.25rem}
+h1 + p {margin: 0; color: var(--muted); font-size: 0.875rem}
+h2 {font-size: 0.95rem; margin: 0 0 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em}
+h3 {font-size: 1rem; margin: 0 0 0.5rem}
+p {margin: 0 0 0.5rem; color: var(--muted)}
+.shell {display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: 0; height: calc(100vh - 6rem); overflow: hidden}
+aside {border-inline-end: 1px solid var(--border); background: var(--surface); padding: 1rem; overflow-y: auto}
+main {overflow: hidden; display: flex; flex-direction: column}
+#notice {padding: 0.75rem; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 0.875rem; min-height: 1.5em; white-space: pre-wrap}
+#detail {flex: 1; overflow-y: auto; padding: 1rem}
+label {display: block; margin: 0.75rem 0 0.25rem; font-size: 0.8125rem; color: var(--muted)}
+select, button, textarea {font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 0.25rem; padding: 0.4rem 0.6rem}
+select:focus, textarea:focus {outline: 2px solid var(--accent); outline-offset: -1px}
+button {cursor: pointer; padding: 0.45rem 0.75rem; font-weight: 500; transition: border-color 0.15s, background 0.15s}
+button:hover:not(:disabled) {border-color: var(--accent)}
+button:disabled {opacity: 0.5; cursor: default}
+button.primary {background: var(--accent); border-color: var(--accent); color: white}
+button.primary:hover:not(:disabled) {background: var(--accent); border-color: var(--accent)}
+nav button {display: block; text-align: start; width: 100%; margin: 0.35rem 0; padding: 0.5rem 0.75rem}
+nav button:hover:not(:disabled) {background: var(--border)}
+nav button[aria-current=true] {background: rgba(39, 119, 170, 0.15); border-inline-start: 0.35rem solid var(--accent)}
+.columns {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; padding: 0 1rem}
+.card {border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.875rem; margin-block-end: 0.875rem; background: var(--surface)}
+.card h3 {margin: 0 0 0.5rem}
+.card, pre {overflow-wrap: anywhere}
+.preview {white-space: pre-wrap; font-size: 0.95rem; line-height: 1.6}
+.preview p, .preview li {margin-block-end: 0.45rem}
+.preview pre, .source {white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); padding: 0.5rem; border-radius: 0.25rem; font-size: 0.875rem}
+.preview pre {margin: 0.5rem 0}
+.preview math {font-size: 1.05em; font-style: italic}
+.preview math[display] {display: block; margin: 0.875rem 0; text-align: center}
+.scan {display: grid; min-height: 300px; background: var(--bg); border-radius: 0.25rem; overflow: hidden}
+.scan img, .scan svg {grid-area: 1/1; width: 100%; height: auto; display: block}
+.scan svg {pointer-events: none}
+rect {fill: #ffac001a; stroke: #d45b00; stroke-width: 2; vector-effect: non-scaling-stroke}
+textarea {display: block; width: 100%; min-height: 6rem; margin: 0.5rem 0; resize: vertical}
+.actions {display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem}
+.actions .state {font-size: 0.8125rem; color: var(--muted); margin-left: auto}
+.actions .state::before {content: 'Status:'}
+summary {cursor: pointer; margin-block-end: 0.35rem; font-weight: 500}
+summary::-webkit-details-marker {display: none}
+summary::before {content: '▼ '; font-size: 0.75em; color: var(--muted)}
+details[open] summary::before {content: '▲ '}
+#notice {position: sticky; top: 0; z-index: 10}
+@media (max-width: 900px) {.columns {grid-template-columns: 1fr}}
+@media (max-width: 600px) {.shell {grid-template-columns: 1fr} aside {border-inline-end: 0; border-bottom: 1px solid var(--border); padding: 0.75rem} main {padding: 0.75rem}}
+</style>
+<header><h1>SciencePDF v4 · Review</h1><p id="document">Lade Durchlauf…</p></header>
+<div class="shell">
+  <aside aria-label="Seiten- und Filternavigation">
+    <h2>Navigation</h2>
+    <label>Dokument</label>
+    <input type="text" id="doc-title" readonly style="width:100%; margin-bottom: 1rem; opacity: 0.7">
+    <label>Seitenfilter</label>
+    <select id="filter"><option value="all">Alle Seiten</option><option value="with">Mit Hinweisen</option><option value="without">Ohne Hinweise</option></select>
+    <label>Hinweistyp</label>
+    <select id="kind"><option value="">Alle Typen</option></select>
+    <button id="reload" type="button">Durchlauf neu laden</button>
+    <p id="count" style="margin-top: 1rem; font-size: 0.8125rem"></p>
+    <nav id="pages" aria-label="Seitennavigation"></nav>
+  </aside>
+  <main>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <section id="detail" aria-label="Seiteninhalt und Prüfung"></section>
+  </main>
+</div>
+<template id="item">
+  <article class="card">
+    <h3></h3><div class="preview"></div>
+    <details><summary>Originaltext anzeigen</summary><pre class="source"></pre></details>
+    <label>Korrektur eingeben</label>
+    <textarea spellcheck="false"></textarea>
+    <div class="actions">
+      <button type="button" class="save">Korrektur speichern</button>
+      <button type="button" class="approve">Freigeben</button>
+      <button type="button" class="revoke">Freigabe widerrufen</button>
+      <span class="state"></span>
+    </div>
+  </article>
+</template>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const scanNS = 'http://www.w3.org/2000/svg';
+const mathNS = 'http://www.w3.org/1998/Math/MathML';
+const element = (tag, text) => {
+  const el = document.createElement(tag);
+  if (text !== undefined && text !== null) el.textContent = text;
+  return el;
+};
+const notice = text => { $('notice').textContent = text; };
+const label = page => page.replace(/^p0*/, 'Seite ');
+let pages = [], active = null, selection = 0, token, busy = false;
+
+/* ---------- Zeitmessung der Prüfarbeit ----------
+   Aktivzeit zählt nur bei sichtbarem Fenster und ohne Leerlauf (>60 s ohne Eingabe).
+   Gesamtzeit läuft ab Seitenaufruf weiter; die Differenz sind Pausen. Die Meldung
+   geht an /api/pages/<seite>/time und landet außerhalb des Nachweis-Baums
+   (review-timing/<run>/<seite>.json). */
+const T = {page: null, sid: null, active: 0, last: 0, lastInput: 0, start: 0, visible: true};
+const tNow = () => performance.now();
+function tStart(page) {
+  T.page = page; T.sid = Math.random().toString(16).slice(2, 10) + Date.now().toString(16).slice(-8);
+  T.active = 0; T.last = tNow(); T.lastInput = T.last; T.start = Date.now(); T.visible = !document.hidden;
+}
+function tTick() {
+  const now = tNow(), dt = now - T.last; T.last = now;
+  if (T.visible && dt < 5000 && (now - T.lastInput) < 60000) T.active += dt;
+}
+function tFlush(keepalive) {
+  if (!T.page || !T.sid || !token) return;
+  const body = {session_id: T.sid, active_ms: Math.round(T.active), wall_ms: Math.max(0, Date.now() - T.start)};
+  try {
+    fetch(`/api/pages/${encodeURIComponent(T.page)}/time`, {method: 'POST', keepalive: !!keepalive,
+      headers: {'Content-Type': 'application/json', 'X-Review-Token': token},
+      body: JSON.stringify(body)}).catch(() => {});
+  } catch (e) {}
+}
+['pointerdown', 'keydown', 'scroll', 'wheel'].forEach(name =>
+  document.addEventListener(name, () => { T.lastInput = tNow(); }, {passive: true}));
+document.addEventListener('visibilitychange', () => { T.visible = !document.hidden; T.last = tNow(); tFlush(true); });
+window.addEventListener('pagehide', () => tFlush(true));
+setInterval(tTick, 1000);
+setInterval(() => tFlush(false), 30000);
+
+async function api(path, body) {
+  const options = body ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Review-Token': token}, body: JSON.stringify(body)} : {};
+  const response = await fetch(path, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || `Anfrage fehlgeschlagen (${response.status})`);
+  if (body) tFlush(false);   // Aktion abgeschlossen: Aktivzeit sofort melden
+  return result;
+}
+
+const symbols = Object.freeze(Object.assign(Object.create(null), {
+  alpha:'α', beta:'β', gamma:'γ', delta:'δ', epsilon:'ε', theta:'θ', lambda:'λ', mu:'μ', pi:'π', rho:'ρ', sigma:'σ', phi:'φ', omega:'ω',
+  Gamma:'Γ', Delta:'Δ', Sigma:'Σ', Omega:'Ω', partial:'∂', nabla:'∇', infty:'∞', cdot:'·', times:'×', pm:'±', le:'≤', ge:'≥', neq:'≠', approx:'≈', to:'→', sum:'∑', int:'∫'
+}));
+function formula(tex, display) {
+  const math = document.createElementNS(mathNS, 'math');
+  math.setAttribute('display', display ? 'block' : 'inline');
+  math.setAttribute('aria-label', tex);
+  const node = (tag, ...children) => {
+    const result = document.createElementNS(mathNS, tag);
+    result.append(...children);
+    return result;
+  };
+  let i = 0;
+  const skip = () => { while (/\s/.test(tex[i] || '')) i++; };
+  function atom(depth) {
+    if (depth > 24) throw new Error('Verschachtelte Mathematik');
+    skip();
+    if (tex[i] === '{') {
+      i++;
+      const row = sequence(depth + 1);
+      if (tex[i++] !== '}') throw new Error('Ungeschlossene mathematische Gruppe');
+      return row;
+    }
+    const cmd = /^\\([a-zA-Z]+)/.exec(tex.slice(i));
+    if (cmd) {
+      i += cmd[0].length;
+      if (cmd[1] === 'frac') return node('mfrac', atom(depth + 1), atom(depth + 1));
+      if (cmd[1] === 'sqrt') return node('msqrt', atom(depth + 1));
+      if (symbols[cmd[1]]) return node('mo', symbols[cmd[1]]);
+      throw new Error('Unbekannter TeX-Befehl');
+    }
+    const ch = tex[i++];
+    if (!ch || /[\\{}^_$]/.test(ch)) throw new Error('Unzulässiges TeX-Zeichen');
+    if (/[0-9]/.test(ch)) return node('mn', ch);
+    return node(/\p{L}/u.test(ch) ? 'mi' : 'mo', ch);
+  }
+  function sequence(depth) {
+    const row = node('mrow');
+    skip();
+    while (i < tex.length && tex[i] !== '}') {
+      const base = atom(depth);
+      let sub, sup;
+      skip();
+      while (tex[i] === '_' || tex[i] === '^') {
+        if (tex[i++] === '_') {
+          if (sub) throw new Error('Wiederholtes Index');
+          sub = atom(depth);
+        } else {
+          if (sup) throw new Error('Wiederholter Exponent');
+          sup = atom(depth);
+        }
+        skip();
+      }
+      row.append(sub && sup ? node('msubsup', base, sub, sup) : sub ? node('msub', base, sub) : sup ? node('msup', base, sup) : base);
+    }
+    return row;
+  }
+  try {
+    if (tex.length > 1500) throw new Error('Zu lange Mathematik');
+    math.append(sequence(0));
+    if (i !== tex.length) throw new Error('Ungleiche Klammer');
+    return math;
+  } catch {
+    const delimiter = display ? '$$' : '$';
+    return element('code', delimiter + tex + delimiter);
+  }
+}
+
+function inline(out, text) {
+  const tokens = /`([^`\n]+)`|(?<![\\$])\$([^\$\n]+)\$(?!\$)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+  let start = 0;
+  for (const m of text.matchAll(tokens)) {
+    out.append(text.slice(start, m.index));
+    out.append(m[1] ? element('code', m[1]) : m[2] ? formula(m[2], false) : m[3] ? element('strong', m[3]) : element('em', m[4]));
+    start = m.index + m[0].length;
+  }
+  out.append(text.slice(start));
+}
+
+function preview(text) {
+  const out = element('div');
+  out.className = 'preview';
+  const lines = text.split(/\r?\n/);
+  let list = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const bullet = /^(?:[-*+] |\d+\. )(.*)$/.exec(line);
+    if (bullet) {
+      const tag = /^\d/.test(line) ? 'OL' : 'UL';
+      if (!list || list.tagName !== tag) { list = element(tag.toLowerCase()); out.append(list); }
+      const li = element('li'); inline(li, bullet[1]); list.append(li); continue;
+    }
+    list = null;
+    if (/^```\s*$/.test(line)) {
+      const code = [];
+      while (i + 1 < lines.length && !/^\s*```\s*$/.test(lines[i + 1])) code.push(lines[++i]);
+      i++;
+      const pre = element('pre'); pre.append(element('code', code.join('\n'))); out.append(pre); continue;
+    }
+    const math = /^\s*\$\$(.*?)\$\$\s*$/.exec(line);
+    if (math) { out.append(formula(math[1], true)); continue; }
+    if (line.trim() === '$$') {
+      const end = lines.indexOf('$$', i + 1);
+      if (end !== -1) { out.append(formula(lines.slice(i + 1, end).join('\n'), true)); i = end; continue; }
+    }
+    const title = /^(#{1,6}) (.*)$/.exec(line);
+    if (line.trim()) {
+      const p = element(title ? `h${Math.min(6, title[1].length + 2)}` : 'p');
+      inline(p, title ? title[2] : line); out.append(p);
+    }
+  }
+  return out;
+}
+
+function card(title) {
+  const out = element('section'); out.className = 'card'; out.append(element('h3', title)); return out;
+}
+
+function addText(container, title, text) {
+  const out = card(title);
+  if (typeof text !== 'string' || !text) out.append(element('p', 'Nicht verfügbar.'));
+  else {
+    const raw = element('details'); raw.append(element('summary', 'Roher Text anzeigen'), element('pre', text));
+    out.append(preview(text), raw);
+  }
+  container.append(out);
+}
+
+function evidence(snap) {
+  const out = card('Quelldruck');
+  const url = snap.image_url;
+  if (typeof url !== 'string' || !/^\/api\/pages\/p[0-9]{6,12}\/image\/[a-f0-9]{64}$/.test(url)) {
+    out.append(element('p', 'Quellenbild nicht verfügbar.')); return out;
+  }
+  const frame = element('div'); frame.className = 'scan';
+  const img = element('img'); img.alt = `Quellenansicht für ${label(snap.id)}`;
+  frame.append(img);
+  const size = Array.isArray(snap.size_px) ? snap.size_px : [snap.size_px?.width, snap.size_px?.height];
+  img.addEventListener('load', () => {
+    if (size[0] !== img.naturalWidth || size[1] !== img.naturalHeight) return;
+    const svg = document.createElementNS(scanNS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size[0]} ${size[1]}`);
+    svg.setAttribute('aria-hidden', 'true');
+    for (const {bbox} of snap.hints) {
+      if (!Array.isArray(bbox) || bbox.length !== 4 || !bbox.every(Number.isFinite)) continue;
+      const [x, y, right, bottom] = bbox;
+      if (x < 0 || y < 0 || right <= x || bottom <= y || right > size[0] || bottom > size[1]) continue;
+      const rect = document.createElementNS(scanNS, 'rect');
+      for (const [key, value] of Object.entries({x, y, width: right - x, height: bottom - y})) rect.setAttribute(key, value);
+      svg.append(rect);
+    }
+    frame.append(svg);
+  });
+  img.addEventListener('error', () => { frame.replaceChildren(element('p', 'Quelle geändert oder nicht anzeigbar. Lade Durchlauf neu.')); });
+  img.src = url;
+  out.append(frame);
+  return out;
+}
+
+function item(snap, node) {
+  const out = $('item').content.firstElementChild.cloneNode(true);
+  const query = selector => out.querySelector(selector);
+  query('h3').textContent = `${node.kind || 'Inhalt'} · ${node.id}`;
+  query('.preview').replaceChildren(preview(node.text));
+  query('pre').textContent = node.original;
+  const editor = query('textarea'); editor.value = node.text;
+  const initial = editor.value;
+  const save = query('.save'), approve = query('.approve'), revoke = query('.revoke');
+  const update = () => {
+    const changed = editor.value !== initial;
+    editor.disabled = !snap.reviewable || busy;
+    save.disabled = !snap.reviewable || busy || !changed;
+    approve.disabled = !snap.reviewable || busy || changed || node.approved || !editor.value.trim();
+    revoke.disabled = !snap.reviewable || busy || changed || !node.approved;
+    query('.state').textContent = changed ? 'Unspeicherte Korrektur' : node.approved ? 'Freigegeben' : 'Nicht freigegeben';
+    query('.state').style.color = changed ? 'var(--warning)' : node.approved ? 'var(--success)' : 'var(--muted)';
+  };
+  editor.addEventListener('input', update);
+  out.addEventListener('review-busy', update);
+  update();
+  save.addEventListener('click', () => decide(snap, node, 'correct', editor.value));
+  approve.addEventListener('click', () => decide(snap, node, 'approve'));
+  revoke.addEventListener('click', () => decide(snap, node, 'revoke'));
+  return out;
+}
+
+async function decide(snap, node, action, text) {
+  if (busy || active !== snap.id) return;
+  busy = true;
+  $('detail').querySelectorAll('article').forEach(el => el.dispatchEvent(new Event('review-busy')));
+  const body = {action, node_id: node.id, draft_sha256: snap.draft_sha256, node_sha256: node.node_sha256, revision: node.revision};
+  if (action === 'correct') body.text = text;
+  let message;
+  try {
+    await api(`/api/pages/${snap.id}/review`, body);
+    message = {correct: 'Korrektur gespeichert.', approve: 'Inhalt freigegeben.', revoke: 'Freigabe widerrufen.'}[action];
+  } catch (error) { message = error.message; }
+  busy = false;
+  if (active === snap.id) await openPage(snap.id, message);
+  else $('detail').querySelectorAll('article').forEach(el => el.dispatchEvent(new Event('review-busy')));
+}
+
+function render(snap) {
+  const detail = $('detail');
+  detail.replaceChildren(element('h2', label(snap.id)), element('p', snap.reviewable
+    ? 'Vergleichen Sie den Quelldruck, bevor Sie jeden Inhalt freigeben. Speichern einer Korrektur genehmigt ihn nicht.'
+    : 'Review gesperrt: überprüfen Sie, ob der Entwurf erfolgreich war und die Quelle mit den Kontrollbelegen übereinstimmt.'));
+  const cols = element('div'); cols.className = 'columns';
+  const left = element('div'), right = element('div');
+  left.append(evidence(snap));
+  const hintCard = card('Prüfhinweise');
+  if (!snap.hints.length) hintCard.append(element('p', 'Keine Hinweise vorliegen. Dies ist keine Aussage zur Korrektheit.'));
+  else {
+    const list = element('ul');
+    for (const hint of snap.hints) {
+      const li = element('li');
+      if (hint.type) li.append(element('span', {style:'font-weight:600'}, hint.type + ': '));
+      li.append(element('span', '', hint.message || ''));
+      list.append(li);
+    }
+    hintCard.append(list);
+  }
+  left.append(hintCard);
+  addText(right, 'Ungeprüfter Entwurf', snap.draft);
+  if (snap.alternative !== null) addText(right, 'Alternative (ungeprüft)', snap.alternative);
+  if (snap.crop !== null) addText(right, 'Crop-Transkription (ungeprüft)', snap.crop);
+  cols.append(left, right); detail.append(cols, element('h2', 'Inhaltsprüfung'));
+  if (!snap.nodes.length) detail.append(element('p', 'Keine identifizierbaren Inhalte zur Prüfung.'));
+  for (const node of snap.nodes) detail.append(item(snap, node));
+  const history = element('details'); history.className = 'card';
+  history.append(element('summary', `Entscheidungsverlauf (${snap.history.length})`));
+  for (const event of [...snap.history].reverse()) {
+    const entry = element('section');
+    const actionText = {correct: 'Korrektur', approve: 'Freigabe', revoke: 'Freigabe widerrufen'}[event.action] || event.action;
+    entry.append(element('h3', `${actionText} · ${event.node_id}`), element('p', `${event.at} · draft ${event.draft_sha256}`));
+    if (event.action === 'correct') entry.append(element('p', 'Vorher'), element('pre', event.previous_text));
+    entry.append(element('pre', event.text)); history.append(entry);
+  }
+  detail.append(history);
+}
+
+async function openPage(id, message = '') {
+  tFlush(true);            // Zeit der vorherigen Seite abschließen
+  active = id;
+  const version = ++selection;
+  listPages();
+  $('detail').replaceChildren();
+  notice(`Lade ${label(id)}…`);
+  try {
+    const snap = await api(`/api/pages/${id}`);
+    if (version !== selection) return;
+    render(snap); notice(message); tStart(id);   // neue Sitzung für diese Seite
+  } catch (error) { if (version === selection) notice(error.message); }
+}
+
+function filtered() {
+  return pages.filter(page => ($('filter').value === 'all' || page.has_hints === ($('filter').value === 'with')) && (!$('kind').value || page.hint_types.includes($('kind').value)));
+}
+function listPages() {
+  const visible = filtered();
+  $('count').textContent = `${visible.length} / ${pages.length} Seiten`;
+  $('pages').replaceChildren();
+  for (const page of visible) {
+    const button = element('button', `${label(page.id)}${page.status ? ` · ${page.status}` : ''}${page.has_hints ? ' · Hinweise' : ''}`);
+    button.type = 'button'; button.setAttribute('aria-current', String(page.id === active));
+    button.addEventListener('click', () => openPage(page.id)); $('pages').append(button);
+  }
+}
+function applyFilters(force = false) {
+  const visible = filtered();
+  if (!visible.length) {
+    active = null; selection++; $('detail').replaceChildren(); listPages(); notice('Keine Seiten erfüllen die aktuellen Filter.');
+  } else if (force || !visible.some(page => page.id === active)) {
+    openPage(visible.find(page => page.id === active)?.id || visible[0].id);
+  } else listPages();
+}
+async function load() {
+  $('reload').disabled = true;
+  try {
+    const result = await api('/api/pages');
+    pages = result.pages; token = result.review_token;
+    $('document').textContent = result.document.title || result.document.document_id || 'Aktueller Durchlauf';
+    $('doc-title').value = result.document.title || 'Kein Titel';
+    const kinds = [...new Set(pages.flatMap(page => page.hint_types))].sort();
+    const current = $('kind').value;
+    $('kind').replaceChildren(new Option('Alle Typen', ''), ...kinds.map(type => new Option(type, type)));
+    if (kinds.includes(current)) $('kind').value = current;
+    applyFilters(true);
+  } catch (error) { notice(error.message); }
+  finally { $('reload').disabled = false; }
+}
+$('filter').addEventListener('change', () => applyFilters());
+$('kind').addEventListener('change', () => applyFilters());
+$('reload').addEventListener('click', load);
+load();
+</script>
+</html>
