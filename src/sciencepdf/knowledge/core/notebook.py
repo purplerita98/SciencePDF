@@ -1,0 +1,263 @@
+"""Persistent, dependency-tracked shared notebook with deterministic evidence gates.
+
+The notebook is one JSON file (atomic replace, no timestamps, sorted keys) so that
+runs stay byte-reproducible. The knowledge index remains read-only: only
+``db.get_source`` is consulted, never written.
+
+A claim reaches a verified status only through a deterministic gate in this module;
+model verdicts can veto (see ``verifier.py``) but never promote on their own.
+"""
+import hashlib
+import json
+import os
+import re
+import tempfile
+from copy import deepcopy
+from pathlib import Path
+
+SCHEMA = 'sciencepdf-notebook-v1'
+STATUSES = ('hypothesis', 'source_backed', 'test_checked', 'lean_verified', 'refuted', 'abstained')
+PROMOTIONS = ('source_backed', 'test_checked', 'lean_verified')
+KEY = ('document', 'version', 'page', 'node')
+FORBIDDEN_LEAN = tuple(re.compile(pattern) for pattern in (r'\bsorry\b', r'\baxiom\b'))
+
+
+def _copy(value):
+    return deepcopy(value)
+
+
+class SharedNotebook:
+    def __init__(self, path, *, max_failures: int = 2):
+        self.path = Path(path)
+        self.max_failures = int(max_failures)
+        if self.max_failures < 1:
+            raise ValueError('max_failures must be at least 1')
+        self._state = self._load()
+
+    # --- persistence -------------------------------------------------------
+
+    def _load(self):
+        if not self.path.exists():
+            return {'schema': SCHEMA, 'next_id': 1, 'entries': {}}
+        data = json.loads(self.path.read_text(encoding='utf-8'))
+        if not isinstance(data, dict) or data.get('schema') != SCHEMA:
+            raise ValueError('Unsupported notebook schema')
+        entries = data.get('entries')
+        if not isinstance(entries, dict):
+            raise ValueError('Notebook entries must be an object')
+        data.setdefault('next_id', 1)
+        for entry in entries.values():
+            entry.setdefault('claim', '')
+            entry.setdefault('status', 'hypothesis')
+            entry.setdefault('depends_on', [])
+            entry.setdefault('verifier_failures', 0)
+            entry.setdefault('evidence', {})
+            entry.setdefault('log', [])
+            if entry['status'] not in STATUSES:
+                raise ValueError(f"Unknown notebook status: {entry['status']!r}")
+        return data
+
+    def _save(self):
+        payload = json.dumps(self._state, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=str(self.path.parent), prefix='.notebook-', suffix='.tmp')
+        try:
+            with os.fdopen(handle, 'w', encoding='utf-8', newline='\n') as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.path)
+        except BaseException:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+
+    # --- reading -----------------------------------------------------------
+
+    def __len__(self):
+        return len(self._state['entries'])
+
+    def _entry(self, entry_id):
+        if not isinstance(entry_id, str) or entry_id not in self._state['entries']:
+            raise KeyError(f'Unknown notebook entry: {entry_id!r}')
+        return self._state['entries'][entry_id]
+
+    def get(self, entry_id: str) -> dict:
+        return _copy(self._entry(entry_id))
+
+    def list_entries(self) -> list[dict]:
+        return _copy([self._state['entries'][key] for key in sorted(self._state['entries'])])
+
+    # --- graph -------------------------------------------------------------
+
+    def _dependencies(self, entry_id):
+        return self._state['entries'][entry_id]['depends_on']
+
+    def has_cycle(self, entry_id: str, new_deps: list) -> bool:
+        """True if linking ``entry_id`` to ``new_deps`` closes a dependency cycle."""
+        if not isinstance(new_deps, (list, tuple)):
+            raise ValueError('depends_on must be a list of entry ids')
+        entries = self._state['entries']
+        pending = [dep for dep in new_deps if isinstance(dep, str)]
+        seen = set()
+        while pending:
+            current = pending.pop(0)
+            if current == entry_id:
+                return True
+            if current in seen:
+                continue
+            seen.add(current)
+            if current in entries:
+                pending.extend(dep for dep in entries[current]['depends_on'] if dep not in seen)
+        return False
+
+    def _check_dependencies(self, entry):
+        for dependency in entry['depends_on']:
+            if dependency not in self._state['entries']:
+                raise ValueError(f'Unknown dependency: {dependency}')
+        refuted = [dep for dep in entry['depends_on'] if self._state['entries'][dep]['status'] == 'refuted']
+        if refuted:
+            raise ValueError('Depends on refuted entry: ' + ', '.join(sorted(refuted)))
+
+    # --- writing claims ----------------------------------------------------
+
+    def add_claim(self, claim: str, depends_on: list | None = None) -> dict:
+        if not isinstance(claim, str) or not claim.strip():
+            raise ValueError('Claim must be a non-empty string')
+        dependencies = []
+        if depends_on is not None:
+            if not isinstance(depends_on, (list, tuple)):
+                raise ValueError('depends_on must be a list of entry ids')
+            for dependency in depends_on:
+                if not isinstance(dependency, str) or dependency not in self._state['entries']:
+                    raise ValueError(f'Unknown dependency: {dependency!r}')
+                if dependency not in dependencies:
+                    dependencies.append(dependency)
+        entry_id = f'N{int(self._state["next_id"]):03d}'
+        entry = {'id': entry_id, 'claim': claim.strip(), 'status': 'hypothesis', 'depends_on': dependencies,
+                 'verifier_failures': 0, 'evidence': {}, 'log': []}
+        self._state['entries'][entry_id] = entry
+        self._state['next_id'] = int(self._state['next_id']) + 1
+        self._save()
+        return _copy(entry)
+
+    # --- deterministic gates ----------------------------------------------
+
+    def validate(self, entry_id: str, target_status: str, evidence: dict, db=None) -> dict:
+        """Check one gate without mutating state; return normalized evidence."""
+        entry = self._entry(entry_id)
+        if target_status not in PROMOTIONS:
+            raise ValueError(f'Unknown promotion target: {target_status!r}')
+        if entry['status'] in ('refuted', 'abstained'):
+            raise ValueError(f"Cannot promote terminal status: {entry['status']}")
+        self._check_dependencies(entry)
+        evidence = evidence if isinstance(evidence, dict) else {}
+        if target_status == 'source_backed':
+            return {'sources': self._verified_sources(evidence, db)}
+        if target_status == 'test_checked':
+            return {'test': self._verified_test(evidence)}
+        return {'lean': self._verified_lean(evidence)}
+
+    def _verified_sources(self, evidence, db):
+        sources = evidence.get('sources')
+        if not isinstance(sources, (list, tuple)) or not sources:
+            raise ValueError('At least one source is required')
+        if db is None:
+            raise ValueError('A knowledge reader is required to verify sources')
+        verified = []
+        for source in sources:
+            if not isinstance(source, dict) or any(not isinstance(source.get(k), (str, int)) for k in KEY):
+                raise ValueError('Source must name document, version, page and node')
+            claimed = source.get('content_sha256')
+            if not isinstance(claimed, str) or not claimed:
+                raise ValueError('Source must carry content_sha256')
+            key = [source[k] for k in KEY]
+            try:
+                payload = db.get_source(key)
+            except (KeyError, LookupError, OSError, ValueError) as exc:
+                raise ValueError(f'Source not readable: {key}') from exc
+            if not isinstance(payload, dict) or payload.get('content_sha256') != claimed:
+                raise ValueError(f'Source hash does not match the index: {key}')
+            verified.append({'document': source['document'], 'version': source['version'],
+                             'page': source['page'], 'node': source['node'],
+                             'content_sha256': claimed, 'trust': payload.get('trust'),
+                             'source': _copy(payload.get('source'))})
+        return verified
+
+    @staticmethod
+    def _verified_test(evidence):
+        name = evidence.get('check_name')
+        result = evidence.get('check_result')
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError('check_name must be a non-empty string')
+        if not isinstance(result, dict) or result.get('status') != 'ok':
+            raise ValueError('check_result status must be ok')
+        return {'check_name': name.strip(), 'check_result': _copy(result)}
+
+    @staticmethod
+    def _verified_lean(evidence):
+        exit_code = evidence.get('exit_code')
+        code = evidence.get('code')
+        stdout = evidence.get('stdout', '')
+        if exit_code != 0 or isinstance(exit_code, bool):
+            raise ValueError('Lean check requires exit_code 0')
+        if not isinstance(code, str) or not code.strip():
+            raise ValueError('Lean check requires non-empty code')
+        for pattern in FORBIDDEN_LEAN:
+            if pattern.search(code):
+                raise ValueError(f'Lean code contains forbidden token: {pattern.pattern}')
+        return {'code_sha256': hashlib.sha256(code.encode('utf-8')).hexdigest(),
+                'exit_code': 0, 'stdout': stdout if isinstance(stdout, str) else str(stdout)}
+
+    def commit(self, entry_id: str, target_status: str, evidence: dict) -> dict:
+        """Apply already validated evidence and set the promoted status."""
+        entry = self._entry(entry_id)
+        if target_status not in PROMOTIONS:
+            raise ValueError(f'Unknown promotion target: {target_status!r}')
+        entry['status'] = target_status
+        entry['evidence'].update(_copy(evidence))
+        entry['log'].append({'event': 'promoted', 'status': target_status})
+        self._save()
+        return _copy(entry)
+
+    def promote_source_backed(self, entry_id: str, sources: list, db) -> dict:
+        evidence = self.validate(entry_id, 'source_backed', {'sources': sources}, db)
+        return self.commit(entry_id, 'source_backed', evidence)
+
+    def promote_test_checked(self, entry_id: str, check_name: str, check_result: dict) -> dict:
+        evidence = self.validate(entry_id, 'test_checked',
+                                 {'check_name': check_name, 'check_result': check_result})
+        return self.commit(entry_id, 'test_checked', evidence)
+
+    def promote_lean_verified(self, entry_id: str, *, exit_code: int, code: str, stdout: str = '') -> dict:
+        evidence = self.validate(entry_id, 'lean_verified',
+                                 {'exit_code': exit_code, 'code': code, 'stdout': stdout})
+        return self.commit(entry_id, 'lean_verified', evidence)
+
+    # --- negative outcomes -------------------------------------------------
+
+    def record_verifier_failure(self, entry_id: str, reason: str) -> dict:
+        entry = self._entry(entry_id)
+        entry['verifier_failures'] = int(entry['verifier_failures']) + 1
+        entry['log'].append({'event': 'verifier_failure', 'reason': str(reason),
+                             'failures': entry['verifier_failures']})
+        if entry['verifier_failures'] >= self.max_failures:
+            entry['status'] = 'abstained'
+            entry['log'].append({'event': 'abstained', 'reason': 'verifier failure limit reached'})
+        self._save()
+        return _copy(entry)
+
+    def mark_refuted(self, entry_id: str, reason: str) -> dict:
+        return self._negative(entry_id, 'refuted', reason)
+
+    def mark_abstained(self, entry_id: str, reason: str) -> dict:
+        return self._negative(entry_id, 'abstained', reason)
+
+    def _negative(self, entry_id, status, reason):
+        entry = self._entry(entry_id)
+        entry['status'] = status
+        entry['log'].append({'event': status, 'reason': str(reason)})
+        self._save()
+        return _copy(entry)

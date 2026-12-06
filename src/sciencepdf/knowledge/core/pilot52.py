@@ -38,7 +38,7 @@ def arithmetic(op, a, b):
 
 
 class Task:
-    def __init__(self, arm, log, seconds, visual=False, pepper_factory=None):
+    def __init__(self, arm, log, seconds, visual=False, pepper_factory=None, notebook=None):
         if arm not in 'ABCD' or len(arm) != 1:
             raise ValueError('Invalid arm')
         self.arm = arm
@@ -53,6 +53,7 @@ class Task:
         self.interrupt = lambda: None
         self.db = self.session = None
         self.pepper = pepper_factory(self.reserve) if arm == 'D' and pepper_factory else None
+        self.notebook = notebook
 
     def reserve(self):
         with self.lock:
@@ -90,6 +91,20 @@ class Task:
     def _hits(self):
         return list(self.session.seen)
 
+    def _notebook(self, action, claim=None, depends_on=None, entry_id=None):
+        """Hypotheses only: adding and reading claims, never setting a verified status."""
+        if self.notebook is None:
+            raise ValueError('No shared notebook configured')
+        if action == 'add':
+            return {'status': 'ok', 'entry': self.notebook.add_claim(claim, depends_on)}
+        if action == 'get':
+            if not isinstance(entry_id, str) or not entry_id:
+                raise ValueError('Use an entry_id from add or list')
+            return {'status': 'ok', 'entry': self.notebook.get(entry_id)}
+        if action == 'list':
+            return {'status': 'ok', 'entries': self.notebook.list_entries()}
+        raise ValueError('Unknown notebook action')
+
     def specs(self):
         if self.arm in 'AB':
             return {}
@@ -102,6 +117,9 @@ class Task:
               {'op': {'enum': ['add', 'subtract', 'multiply', 'divide', 'power'], **str_}, 'a': int_, 'b': int_}, ['op', 'a', 'b'], arithmetic),
             'science_polynomial': ('Check a small polynomial identity over Q in x,y,z; use ^ for powers.',
               {'identity': str_}, ['identity'], polynomial),
+            **({'science_notebook': ('Record a hypothesis, or read recorded notebook entries and their statuses.',
+              {'action': {'enum': ['add', 'get', 'list'], **str_}, 'claim': str_, 'entry_id': str_,
+               'depends_on': {'type': 'array', 'items': str_}}, ['action'], self._notebook)} if self.notebook is not None and self.arm in 'CD' else {}),
             **({'science_pepper': ('Read an allowed original source by alias, physical page and optional supplied region. Output is OCR, not verified truth.',
               {'source': str_, 'page': int_, 'region': {'type': 'array', 'items': int_, 'minItems': 4, 'maxItems': 4},
                'mode': {'enum': ['read', 'table', 'verify', 'status'], **str_}, 'span': str_}, [], self.pepper)} if self.pepper else {})}
