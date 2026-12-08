@@ -63,6 +63,11 @@ BOUND_ORIGINS = ('candidate',)
 ORIGIN_BY_PROPOSAL = {'manual': 'drawn', 'candidate': 'candidate'}
 # Welche Herkunft ein *gepruefter* Beleg derselben Provenienz traegt.
 ATTESTED_ORIGIN = {'drawn': 'drawn_attested', 'candidate': 'candidate'}
+# Herkuenfte, die eine *regionale Freigabe* tragen koennen. Sie entstehen nur aus einem
+# serverseitig geprueften Vorschau-Beleg (`origin_of_claim`), nie aus einer gezeichneten
+# Clientbox und nie aus einem gespeicherten `confirmed`-Zustand. Der Zweischritt
+# map (unbelegt) -> confirm -> map_approve ist damit keine Freigabe mehr.
+ATTESTED_ORIGINS = ('drawn_attested', 'candidate')
 
 # --- Geschlossene Zustandsuebergangstabelle --------------------------------
 STATES = ('pending', 'proposed', 'confirmed', 'approved', 'partial', 'deferred', 'conflict', 'revoked')
@@ -353,13 +358,20 @@ def reject_offered(box, offered, *, attested=False):
 
 # --- Provenienz und Attestierung ------------------------------------------
 def check_origin(origin, action='map_approve'):
-    """`region_origin` validieren. `offered` ist ein benennbarer, aber kein Beleg."""
+    """`region_origin` validieren und die Freigabefaehigkeit an den Beleg binden.
+
+    `offered` ist ein benennbarer, aber kein Beleg. Eine *Freigabe* (`map_approve`)
+    verlangt eine attestierte Herkunft; `map` darf weiterhin eine unbelegte Zeichnung
+    als Vorschlag buchen.
+    """
     if type(origin) is not str or origin not in REGION_ORIGINS:
         problem(400, 'Provenienz der Region fehlt oder ist unbekannt (region_origin)')
     if origin == 'offered':
         problem(422, 'Eine angebotene Hülle ist kein Freigabebeleg; unabhängige Region zeichnen')
-    if action in APPROVAL_ACTIONS and origin not in INDEPENDENT_ORIGINS + BOUND_ORIGINS:
-        problem(422, 'Provenienz %r trägt keine Freigabe' % origin)
+    if action in APPROVAL_ACTIONS and origin not in ATTESTED_ORIGINS:
+        problem(422, 'Provenienz %r trägt keine Freigabe: eine regionale Freigabe braucht '
+                     'einen geprüften Vorschau-Beleg (der Zweischritt map/confirm reicht '
+                     'nicht)' % origin)
     return True
 
 

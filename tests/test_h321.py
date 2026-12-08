@@ -26,11 +26,17 @@ class StructureChangeKeepsRegion(Q2FFixture):
         # die Freigabe verlangt `confirmed`. Der Zwischenschritt gehoert zum
         # neuen Vertrag und aendert nichts an dem, was hier geprueft wird.
         self.edit('d0003', 'confirm')
-        self.batch([dict(self.fields('d0003'), bbox=box)])
+        # P1c: der Zweischritt map -> confirm -> Batch ist KEINE Freigabe mehr. Eine
+        # regionale Freigabe braucht einen signierten Vorschau-Beleg; ohne ihn bleibt
+        # die Gruppe `confirmed` und die gebuchte Region unangetastet.
+        with self.assertRaises(HTTPError) as caught:
+            self.batch([dict(self.fields('d0003'), bbox=box)])
+        self.assertEqual(caught.exception.code, 422)
         before = self.call(f'/api/page-review?run={self.run.name}&page={PAGE}')
         unit = next(u for u in before['units'] if u['id'] == 'd0003')
-        self.assertEqual(unit['state'], 'approved')
+        self.assertEqual(unit['state'], 'confirmed')
         self.assertEqual(unit['source']['status'], 'manual_region')
+        self.assertEqual(unit['source']['bbox'], box)
         self.edit('d0003', 'classify_unit', role='contents', level=1, target='', text=unit['text'])
         after = self.call(f'/api/page-review?run={self.run.name}&page={PAGE}')
         unit = next(u for u in after['units'] if u['id'] == 'd0003')
