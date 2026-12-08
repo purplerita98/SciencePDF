@@ -29,6 +29,10 @@ def build_verifier_packet(notebook: SharedNotebook, entry_id: str, db=None, *,
     fresh_sources = []
     if db is not None:
         for source in evidence.get('sources') or []:
+            # Defekte Alt-Eintraege werden uebersprungen: ein unvollstaendiges Packet
+            # ist ein Datenproblem und darf keinen KeyError ausloesen.
+            if not isinstance(source, dict) or any(k not in source for k in KEY):
+                continue
             payload = db.get_source([source[k] for k in KEY])
             fresh_sources.append({'document': source['document'], 'version': source['version'],
                                   'page': source['page'], 'node': source['node'],
@@ -48,14 +52,14 @@ def verify_entry(notebook: SharedNotebook, entry_id: str, *, target_status: str,
                  evidence: dict, db=None, judge_fn=None) -> dict:
     """Deterministic gate first, optional isolated judge second, then promotion."""
     try:
-        normalized = notebook.validate(entry_id, target_status, evidence, db)
+        normalized, token = notebook.validate_with_token(entry_id, target_status, evidence, db)
     except ValueError as exc:
         entry = notebook.record_verifier_failure(entry_id, str(exc))
         return {'accepted': False, 'stage': 'deterministic_gate', 'status': entry['status'],
                 'reason': str(exc), 'entry': entry}
 
     if judge_fn is None:
-        entry = notebook.commit(entry_id, target_status, normalized)
+        entry = notebook.commit(entry_id, target_status, normalized, validation_token=token)
         return {'accepted': True, 'stage': 'deterministic_gate', 'status': entry['status'],
                 'reason': 'deterministic gate passed', 'entry': entry}
 
@@ -71,9 +75,11 @@ def verify_entry(notebook: SharedNotebook, entry_id: str, *, target_status: str,
     reason = str(verdict.get('reason', '')) if isinstance(verdict, dict) else ''
 
     if kind == 'accept':
-        entry = notebook.commit(entry_id, target_status, normalized)
+        entry = notebook.commit(entry_id, target_status, normalized, validation_token=token)
         return {'accepted': True, 'stage': 'verifier', 'status': entry['status'],
                 'reason': reason or 'verifier accepted', 'entry': entry}
+    # Veto, Abstention oder kaputter Judge: das ungenutzte Token wird verworfen.
+    notebook.discard_token(token)
     if kind == 'refute':
         entry = notebook.mark_refuted(entry_id, reason or 'verifier refuted the claim')
     elif kind == 'abstain':

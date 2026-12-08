@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import tempfile
 from copy import deepcopy
 from pathlib import Path
@@ -19,11 +20,20 @@ SCHEMA = 'sciencepdf-notebook-v1'
 STATUSES = ('hypothesis', 'source_backed', 'test_checked', 'lean_verified', 'refuted', 'abstained')
 PROMOTIONS = ('source_backed', 'test_checked', 'lean_verified')
 KEY = ('document', 'version', 'page', 'node')
-FORBIDDEN_LEAN = tuple(re.compile(pattern) for pattern in (r'\bsorry\b', r'\baxiom\b'))
+# Quellen unterhalb von T1 sind Entwuerfe bzw. ungepruefter Modelltext; sie duerfen
+# keinen quellengebundenen Beleg tragen (T0 = vom Kontrolltext abweichend).
+ALLOWED_SOURCE_TRUST = ('T1', 'T2', 'T3', 'verified_region', 'verified_no_region')
+FORBIDDEN_LEAN = tuple(re.compile(pattern) for pattern in (
+    r'\bsorry\b', r'\bsorryAx\b', r'\baxiom\b', r'\badmit\b', r'\bnative_decide\b'))
 
 
 def _copy(value):
     return deepcopy(value)
+
+
+def _canonical(value):
+    """Canonical JSON that binds a validation token to exactly one gated result."""
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
 
 
 class SharedNotebook:
@@ -33,6 +43,8 @@ class SharedNotebook:
         if self.max_failures < 1:
             raise ValueError('max_failures must be at least 1')
         self._state = self._load()
+        # Einmal-Tokens aus validate_with_token(); nur im Speicher, nie persistiert.
+        self._pending_tokens: dict[str, tuple[str, str, str]] = {}
 
     # --- persistence -------------------------------------------------------
 
@@ -117,9 +129,12 @@ class SharedNotebook:
         for dependency in entry['depends_on']:
             if dependency not in self._state['entries']:
                 raise ValueError(f'Unknown dependency: {dependency}')
-        refuted = [dep for dep in entry['depends_on'] if self._state['entries'][dep]['status'] == 'refuted']
-        if refuted:
-            raise ValueError('Depends on refuted entry: ' + ', '.join(sorted(refuted)))
+        blocked = [dep for dep in entry['depends_on']
+                   if self._state['entries'][dep]['status'] in ('refuted', 'abstained')]
+        if blocked:
+            detail = ', '.join(
+                f"{dep} ({self._state['entries'][dep]['status']})" for dep in sorted(blocked))
+            raise ValueError('Depends on refuted or abstained entry: ' + detail)
 
     # --- writing claims ----------------------------------------------------
 
@@ -180,9 +195,12 @@ class SharedNotebook:
                 raise ValueError(f'Source not readable: {key}') from exc
             if not isinstance(payload, dict) or payload.get('content_sha256') != claimed:
                 raise ValueError(f'Source hash does not match the index: {key}')
+            trust = payload.get('trust')
+            if trust not in ALLOWED_SOURCE_TRUST:
+                raise ValueError(f'Insufficient source trust: {trust!r}')
             verified.append({'document': source['document'], 'version': source['version'],
                              'page': source['page'], 'node': source['node'],
-                             'content_sha256': claimed, 'trust': payload.get('trust'),
+                             'content_sha256': claimed, 'trust': trust,
                              'source': _copy(payload.get('source'))})
         return verified
 
@@ -211,30 +229,54 @@ class SharedNotebook:
         return {'code_sha256': hashlib.sha256(code.encode('utf-8')).hexdigest(),
                 'exit_code': 0, 'stdout': stdout if isinstance(stdout, str) else str(stdout)}
 
-    def commit(self, entry_id: str, target_status: str, evidence: dict) -> dict:
-        """Apply already validated evidence and set the promoted status."""
+    def validate_with_token(self, entry_id: str, target_status: str, evidence: dict,
+                            db=None) -> tuple[dict, str]:
+        """validate() plus a one-time token that binds exactly this result to commit()."""
+        normalized = self.validate(entry_id, target_status, evidence, db)
+        token = secrets.token_urlsafe(24)
+        self._pending_tokens[token] = (entry_id, target_status, _canonical(normalized))
+        return normalized, token
+
+    def discard_token(self, token: str) -> None:
+        """Drop a binding that will not be used (veto, abstention or a broken judge)."""
+        self._pending_tokens.pop(token, None)
+
+    def commit(self, entry_id: str, target_status: str, evidence: dict, *,
+               validation_token: str | None = None) -> dict:
+        """Apply evidence that validate_with_token() bound to exactly this result.
+
+        Ohne passendes Token schreibt niemand einen Status: die Bindung umfasst
+        Eintrag, Zielstatus und das kanonische JSON der normalisierten Evidenz, und
+        ein Token ist nach dem ersten commit() verbraucht.
+        """
+        if not isinstance(validation_token, str):
+            raise ValueError('Invalid or missing validation token')
+        bound = self._pending_tokens.get(validation_token)
+        if bound is None or bound != (entry_id, target_status, _canonical(evidence)):
+            raise ValueError('Invalid or missing validation token')
+        self._pending_tokens.pop(validation_token)
         entry = self._entry(entry_id)
         if target_status not in PROMOTIONS:
             raise ValueError(f'Unknown promotion target: {target_status!r}')
         entry['status'] = target_status
-        entry['evidence'].update(_copy(evidence))
+        entry['evidence'] = _copy(evidence)
         entry['log'].append({'event': 'promoted', 'status': target_status})
         self._save()
         return _copy(entry)
 
     def promote_source_backed(self, entry_id: str, sources: list, db) -> dict:
-        evidence = self.validate(entry_id, 'source_backed', {'sources': sources}, db)
-        return self.commit(entry_id, 'source_backed', evidence)
+        evidence, token = self.validate_with_token(entry_id, 'source_backed', {'sources': sources}, db)
+        return self.commit(entry_id, 'source_backed', evidence, validation_token=token)
 
     def promote_test_checked(self, entry_id: str, check_name: str, check_result: dict) -> dict:
-        evidence = self.validate(entry_id, 'test_checked',
-                                 {'check_name': check_name, 'check_result': check_result})
-        return self.commit(entry_id, 'test_checked', evidence)
+        evidence, token = self.validate_with_token(
+            entry_id, 'test_checked', {'check_name': check_name, 'check_result': check_result})
+        return self.commit(entry_id, 'test_checked', evidence, validation_token=token)
 
     def promote_lean_verified(self, entry_id: str, *, exit_code: int, code: str, stdout: str = '') -> dict:
-        evidence = self.validate(entry_id, 'lean_verified',
-                                 {'exit_code': exit_code, 'code': code, 'stdout': stdout})
-        return self.commit(entry_id, 'lean_verified', evidence)
+        evidence, token = self.validate_with_token(
+            entry_id, 'lean_verified', {'exit_code': exit_code, 'code': code, 'stdout': stdout})
+        return self.commit(entry_id, 'lean_verified', evidence, validation_token=token)
 
     # --- negative outcomes -------------------------------------------------
 
