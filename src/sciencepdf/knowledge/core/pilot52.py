@@ -1,6 +1,8 @@
 """Task-scoped tools for the isolated SciencePDF Hermes pilot."""
 import json
 import operator
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,11 +12,32 @@ from time import perf_counter
 from . import hermes51
 from .retrieval51 import KEY, Session, reader
 
+HELPER_ENV = 'SCIENCEPDF_SYMPY_PYTHON'
 
-def polynomial(identity):
+
+def helper_python() -> list[str]:
+    """Interpreter fuer den begrenzten SymPy-Helfer.
+
+    Der Pilot laeuft im Hermes-Env, und dem fehlt `sympy`; mit `sys.executable` wuerde der
+    Helfer deshalb zu `inconclusive` degradieren. Reihenfolge: explizit ueber
+    `SCIENCEPDF_SYMPY_PYTHON`, unter Windows der `py`-Launcher mit der Vollsuite (`-3.13`,
+    dort liegt SymPy), sonst der laufende Interpreter (Linux/CI).
+    """
+    explicit = os.environ.get(HELPER_ENV)
+    if explicit:
+        return [explicit]
+    if os.name == 'nt' and shutil.which('py'):
+        return ['py', '-3.13']
+    return [sys.executable]
+
+
+def polynomial(identity) -> dict:
     if not isinstance(identity, str) or not 1 <= len(identity) <= 140:
         raise ValueError('Expected a polynomial identity (up to 140 characters)')
-    cmd = [sys.executable, '-B', '-c', 'import json,sys; from sciencepdf.review.core.mathregions import symbolic; print(json.dumps(symbolic(sys.argv[1])))', identity]
+    cmd = helper_python() + [
+        '-B', '-c',
+        'import json,sys; from sciencepdf.review.core.mathregions import symbolic; '
+        'print(json.dumps(symbolic(sys.argv[1])))', identity]
     try:
         response = subprocess.run(cmd, cwd=Path(__file__).resolve().parents[4], capture_output=True,
                                   text=True, timeout=5, check=True)
