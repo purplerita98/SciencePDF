@@ -1,12 +1,13 @@
 """Offline tests for the shared notebook, its deterministic gates and the verifier session."""
 import hashlib
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from sciencepdf.knowledge.core.notebook import SCHEMA, STATUSES, SharedNotebook
-from sciencepdf.knowledge.core.pilot52 import Task
+from sciencepdf.knowledge.core.pilot52 import Task, polynomial
 from sciencepdf.knowledge.core.verifier import build_verifier_packet, verify_entry
 
 KEY = ('document', 'version', 'page', 'node')
@@ -49,6 +50,11 @@ class NotebookTestBase(unittest.TestCase):
         self.db = FakeDB()
         self.node = self.db.add('wilf', 'v1', 40, 'n1',
                                 hashlib.sha256(b'original text of node 1').hexdigest(), text='original text of node 1')
+
+    def receipt(self, name='c', result=None, **kwargs):
+        """Signed execution receipt from this very notebook instance (P1b)."""
+        payload = {'status': 'ok'} if result is None else result
+        return self.notebook.run_check(name, lambda: json.loads(json.dumps(payload)), **kwargs)
 
 
 class PersistenceTests(NotebookTestBase):
@@ -110,7 +116,8 @@ class DependencyTests(NotebookTestBase):
         with self.assertRaises(ValueError):
             self.notebook.promote_source_backed(child['id'], sources, self.db)
         with self.assertRaises(ValueError):
-            self.notebook.promote_test_checked(child['id'], 'check', {'status': 'ok'})
+            self.notebook.promote_test_checked(child['id'], 'check', {'status': 'ok'},
+                                               receipt=self.receipt('check'))
         with self.assertRaises(ValueError):
             self.notebook.promote_lean_verified(child['id'], exit_code=0, code='theorem t : True := trivial')
         self.assertEqual(self.notebook.get(child['id'])['status'], 'hypothesis')
@@ -148,11 +155,13 @@ class SourceGateTests(NotebookTestBase):
 class TestGateTests(NotebookTestBase):
     def test_ok_result_promotes(self):
         entry = self.notebook.add_claim('1 + 1 = 2')
+        receipt = self.receipt('arithmetic', {'status': 'ok', 'value': '2'})
         promoted = self.notebook.promote_test_checked(entry['id'], 'arithmetic',
-                                                      {'status': 'ok', 'value': '2'})
+                                                      {'status': 'ok', 'value': '2'}, receipt=receipt)
         self.assertEqual(promoted['status'], 'test_checked')
         self.assertEqual(promoted['evidence']['test']['check_name'], 'arithmetic')
         self.assertEqual(promoted['evidence']['test']['check_result']['value'], '2')
+        self.assertNotIn('receipt_sig', promoted['evidence']['test'])
 
     def test_error_result_and_empty_name_are_rejected(self):
         entry = self.notebook.add_claim('1 + 1 = 3')
@@ -262,7 +271,7 @@ class VerifierTests(NotebookTestBase):
             return {'verdict': 'accept', 'reason': 'proof matches the source'}
 
         result = verify_entry(self.notebook, entry['id'], target_status='test_checked',
-                              evidence={'check_name': 'arithmetic', 'check_result': {'status': 'ok'}},
+                              evidence=self.receipt('arithmetic'),
                               judge_fn=judge)
         self.assertTrue(result['accepted'])
         self.assertEqual(result['stage'], 'verifier')
@@ -285,20 +294,20 @@ class VerifierTests(NotebookTestBase):
     def test_refute_abstain_and_invalid_verdicts(self):
         refuted = self.notebook.add_claim('wrong claim')
         result = verify_entry(self.notebook, refuted['id'], target_status='test_checked',
-                              evidence={'check_name': 'c', 'check_result': {'status': 'ok'}},
+                              evidence=self.receipt('c'),
                               judge_fn=lambda packet: {'verdict': 'refute', 'reason': 'counterexample'})
         self.assertEqual((result['accepted'], result['status']), (False, 'refuted'))
         self.assertEqual(self.notebook.get(refuted['id'])['log'][-1]['reason'], 'counterexample')
 
         abstained = self.notebook.add_claim('unclear claim')
         result = verify_entry(self.notebook, abstained['id'], target_status='test_checked',
-                              evidence={'check_name': 'c', 'check_result': {'status': 'ok'}},
+                              evidence=self.receipt('c'),
                               judge_fn=lambda packet: {'verdict': 'abstain', 'reason': 'ambiguous'})
         self.assertEqual((result['accepted'], result['status']), (False, 'abstained'))
 
         invalid = self.notebook.add_claim('odd judge')
         result = verify_entry(self.notebook, invalid['id'], target_status='test_checked',
-                              evidence={'check_name': 'c', 'check_result': {'status': 'ok'}},
+                              evidence=self.receipt('c'),
                               judge_fn=lambda packet: 'accept')
         self.assertEqual((result['accepted'], result['status']), (False, 'hypothesis'))
         self.assertEqual(self.notebook.get(invalid['id'])['verifier_failures'], 1)
@@ -319,7 +328,7 @@ class VerifierTests(NotebookTestBase):
             raise RuntimeError('judge crashed')
 
         result = verify_entry(self.notebook, entry['id'], target_status='test_checked',
-                              evidence={'check_name': 'c', 'check_result': {'status': 'ok'}},
+                              evidence=self.receipt('c'),
                               judge_fn=judge)
         self.assertEqual((result['accepted'], result['stage']), (False, 'verifier'))
         self.assertIn('judge crashed', result['reason'])
@@ -394,7 +403,8 @@ class TerminalStatusTests(NotebookTestBase):
         entry = self.notebook.add_claim('refuted claim')
         self.notebook.mark_refuted(entry['id'], 'counterexample on page 41')
         for attempt in (lambda: self.notebook.promote_source_backed(entry['id'], [source_of(self.node)], self.db),
-                        lambda: self.notebook.promote_test_checked(entry['id'], 'c', {'status': 'ok'}),
+                        lambda: self.notebook.promote_test_checked(entry['id'], 'c', {'status': 'ok'},
+                                                                   receipt=self.receipt('c')),
                         lambda: self.notebook.promote_lean_verified(entry['id'], exit_code=0,
                                                                     code='theorem t : True := trivial')):
             with self.assertRaisesRegex(ValueError, 'Cannot promote terminal status: refuted'):
@@ -439,7 +449,7 @@ class TrustHardeningTests(NotebookTestBase):
 
     def test_commit_requires_the_matching_one_time_token(self):
         entry = self.notebook.add_claim('B 0 = 1')
-        evidence = {'check_name': 'c', 'check_result': {'status': 'ok'}}
+        evidence = self.receipt('c')
         with self.assertRaisesRegex(ValueError, 'Invalid or missing validation token'):
             self.notebook.commit(entry['id'], 'test_checked', evidence)
         normalized, token = self.notebook.validate_with_token(entry['id'], 'test_checked', evidence)
@@ -457,7 +467,8 @@ class TrustHardeningTests(NotebookTestBase):
 
     def test_commit_replaces_instead_of_merging_evidence(self):
         entry = self.notebook.add_claim('B 0 = 1')
-        self.notebook.promote_test_checked(entry['id'], 'first', {'status': 'ok'})
+        self.notebook.promote_test_checked(entry['id'], 'first', {'status': 'ok'},
+                                           receipt=self.receipt('first'))
         self.assertIn('test', self.notebook.get(entry['id'])['evidence'])
         normalized, token = self.notebook.validate_with_token(
             entry['id'], 'lean_verified', {'exit_code': 0, 'code': 'theorem t : True := trivial'})
@@ -481,7 +492,8 @@ class TrustHardeningTests(NotebookTestBase):
         self.notebook.mark_abstained(premise['id'], 'ambiguous wording')
         entry = self.notebook.add_claim('dependent claim', depends_on=[premise['id']])
         with self.assertRaisesRegex(ValueError, 'refuted or abstained'):
-            self.notebook.promote_test_checked(entry['id'], 'c', {'status': 'ok'})
+            self.notebook.promote_test_checked(entry['id'], 'c', {'status': 'ok'},
+                                               receipt=self.receipt('c'))
         self.assertEqual(self.notebook.get(entry['id'])['status'], 'hypothesis')
 
     def test_packet_skips_malformed_source_entries(self):
@@ -494,10 +506,96 @@ class TrustHardeningTests(NotebookTestBase):
     def test_veto_discards_the_unused_token(self):
         entry = self.notebook.add_claim('claim')
         result = verify_entry(self.notebook, entry['id'], target_status='test_checked',
-                              evidence={'check_name': 'c', 'check_result': {'status': 'ok'}},
+                              evidence=self.receipt('c'),
                               judge_fn=lambda packet: {'verdict': 'refute', 'reason': 'counterexample'})
         self.assertEqual((result['accepted'], result['status']), (False, 'refuted'))
         self.assertEqual(self.notebook._pending_tokens, {})
+
+
+class ExecutionReceiptTests(NotebookTestBase):
+    """P1b: test_checked nur mit signiertem Ausfuehrungsbeleg derselben Instanz."""
+
+    def test_self_reported_result_is_rejected(self):
+        entry = self.notebook.add_claim('1 + 1 = 2')
+        with self.assertRaisesRegex(ValueError, 'signed execution receipt'):
+            self.notebook.promote_test_checked(entry['id'], 'fancy', {'status': 'ok'})
+        with self.assertRaisesRegex(ValueError, 'signed execution receipt'):
+            self.notebook.validate(entry['id'], 'test_checked',
+                                   {'check_name': 'fancy', 'check_result': {'status': 'ok'}})
+        self.assertEqual(self.notebook.get(entry['id'])['status'], 'hypothesis')
+
+    def test_receipts_are_bound_to_the_instance_and_the_payload(self):
+        entry = self.notebook.add_claim('1 + 1 = 2')
+        receipt = self.receipt('c')
+        with self.assertRaisesRegex(ValueError, 'signed execution receipt'):
+            self.notebook.promote_test_checked(
+                entry['id'], 'c', receipt['check_result'],
+                receipt=dict(receipt, receipt_sig='0' * 64))
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            self.notebook.promote_test_checked(entry['id'], 'c',
+                                               {'status': 'ok', 'value': 'other'},
+                                               receipt=receipt)
+        forged = dict(receipt, check_result={'status': 'ok', 'value': 'forged'})
+        with self.assertRaisesRegex(ValueError, 'signed execution receipt'):
+            self.notebook.promote_test_checked(entry['id'], 'c',
+                                               {'status': 'ok', 'value': 'forged'},
+                                               receipt=forged)
+        foreign_book = SharedNotebook(self.directory / 'foreign.json')
+        foreign = foreign_book.run_check('c', lambda: {'status': 'ok'})
+        with self.assertRaisesRegex(ValueError, 'signed execution receipt'):
+            self.notebook.promote_test_checked(entry['id'], 'c', foreign['check_result'],
+                                               receipt=foreign)
+        self.assertEqual(self.notebook.get(entry['id'])['status'], 'hypothesis')
+
+    def test_crashing_and_failing_checks_cannot_promote(self):
+        entry = self.notebook.add_claim('boom')
+        crashing = self.notebook.run_check('c', lambda: 1 / 0)
+        self.assertEqual(crashing['check_result']['status'], 'error')
+        with self.assertRaisesRegex(ValueError, 'status must be ok'):
+            self.notebook.promote_test_checked(entry['id'], 'c', crashing['check_result'],
+                                               receipt=crashing)
+        failing = self.receipt('c', {'status': 'error', 'message': 'no'})
+        with self.assertRaisesRegex(ValueError, 'status must be ok'):
+            self.notebook.promote_test_checked(entry['id'], 'c', failing['check_result'],
+                                               receipt=failing)
+        self.assertEqual(self.notebook.get(entry['id'])['status'], 'hypothesis')
+
+    def test_subprocess_check_runs_bounded(self):
+        entry = self.notebook.add_claim('1 + 1 = 2')
+        receipt = self.notebook.run_subprocess_check('print-ok',
+                                                     [sys.executable, '-c', 'print("ok")'])
+        self.assertEqual(receipt['check_result']['status'], 'ok')
+        self.assertEqual(receipt['check_result']['stdout'].strip(), 'ok')
+        promoted = self.notebook.promote_test_checked(entry['id'], 'print-ok',
+                                                      receipt['check_result'], receipt=receipt)
+        self.assertEqual(promoted['status'], 'test_checked')
+        rejected = self.notebook.add_claim('1 + 1 = 3')
+        bad = self.notebook.run_subprocess_check('exit-1',
+                                                 [sys.executable, '-c', 'raise SystemExit(1)'])
+        self.assertEqual(bad['check_result']['status'], 'error')
+        with self.assertRaisesRegex(ValueError, 'status must be ok'):
+            self.notebook.promote_test_checked(rejected['id'], 'exit-1', bad['check_result'],
+                                               receipt=bad)
+
+    def test_receipts_keep_the_notebook_byte_reproducible(self):
+        other = SharedNotebook(self.directory / 'other.json')
+        first = self.receipt('c')
+        second = other.run_check('c', lambda: {'status': 'ok'})
+        self.assertNotEqual(first['receipt_sig'], second['receipt_sig'])
+        for book, receipt in ((self.notebook, first), (other, second)):
+            entry = book.add_claim('1 + 1 = 2')
+            book.promote_test_checked(entry['id'], 'c', receipt['check_result'], receipt=receipt)
+        self.assertEqual(self.path.read_bytes(), (self.directory / 'other.json').read_bytes())
+        self.assertNotIn(b'receipt_sig', self.path.read_bytes())
+
+    def test_polynomial_checker_is_cross_platform(self):
+        identity = '(x+1)^2 = x^2 + 2*x + 1'
+        entry = self.notebook.add_claim(identity)
+        promoted = self.notebook.run_and_promote_test_checked(
+            entry['id'], 'polynomial', lambda: polynomial(identity))
+        self.assertEqual(promoted['status'], 'test_checked')
+        self.assertEqual(promoted['evidence']['test']['check_result']['status'], 'ok')
+        self.assertIn('check', promoted['evidence']['test']['check_result'])
 
 
 class StatusConstantTests(unittest.TestCase):
