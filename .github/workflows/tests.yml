@@ -17,7 +17,7 @@ jobs:
       - name: System tools (Poppler, Tesseract)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr
+          sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-deu
 
       # Der eigentliche Punkt: `pip install -e .` muss die Laufzeitabhaengigkeiten
       # selbst mitbringen. Der Schritt schlaegt fehl, sobald pyproject.toml wieder
