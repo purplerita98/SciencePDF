@@ -195,7 +195,7 @@ class LeanGateTests(NotebookTestBase):
     def test_identifiers_containing_keywords_are_allowed(self):
         entry = self.notebook.add_claim('B 0 = 1')
         promoted = self.notebook.promote_lean_verified(
-            entry['id'], exit_code=0, code='theorem t : B 0 = 1 := by simp [sorryAx_free, axiom_free]')
+            entry['id'], exit_code=0, code='theorem t : B 0 = 1 := by simp [my_lemma_free, axiom_free]')
         self.assertEqual(promoted['status'], 'lean_verified')
 
     def test_empty_code_is_rejected(self):
@@ -412,6 +412,92 @@ class TerminalStatusTests(NotebookTestBase):
                          (False, 'deterministic_gate', 'abstained'))
         self.assertIn('Cannot promote terminal status: abstained', result['reason'])
         self.assertEqual(self.notebook.get(entry['id'])['status'], 'abstained')
+
+
+class TrustHardeningTests(NotebookTestBase):
+    """P1a: Quellen-Trust, Einmal-Token, Lean-Platzhalter, abstained-Abhaengigkeit, Packet-Robustheit."""
+
+    def _node_with_trust(self, trust, node_id):
+        sha = hashlib.sha256(('text ' + node_id).encode('utf-8')).hexdigest()
+        return self.db.add('wilf', 'v1', 40, node_id, sha, trust=trust, text='text ' + node_id)
+
+    def test_source_trust_below_t1_is_rejected(self):
+        for index, trust in enumerate(('T0', None)):
+            node = self._node_with_trust(trust, 'low%d' % index)
+            entry = self.notebook.add_claim('claim with trust %r' % (trust,))
+            with self.assertRaisesRegex(ValueError, 'Insufficient source trust'):
+                self.notebook.promote_source_backed(entry['id'], [source_of(node)], self.db)
+            self.assertEqual(self.notebook.get(entry['id'])['status'], 'hypothesis')
+
+    def test_allowed_source_trust_levels_are_accepted(self):
+        for index, trust in enumerate(('T1', 'T3', 'verified_region')):
+            node = self._node_with_trust(trust, 'ok%d' % index)
+            entry = self.notebook.add_claim('claim with trust %s' % trust)
+            promoted = self.notebook.promote_source_backed(entry['id'], [source_of(node)], self.db)
+            self.assertEqual(promoted['status'], 'source_backed')
+            self.assertEqual(promoted['evidence']['sources'][0]['trust'], trust)
+
+    def test_commit_requires_the_matching_one_time_token(self):
+        entry = self.notebook.add_claim('B 0 = 1')
+        evidence = {'check_name': 'c', 'check_result': {'status': 'ok'}}
+        with self.assertRaisesRegex(ValueError, 'Invalid or missing validation token'):
+            self.notebook.commit(entry['id'], 'test_checked', evidence)
+        normalized, token = self.notebook.validate_with_token(entry['id'], 'test_checked', evidence)
+        with self.assertRaisesRegex(ValueError, 'Invalid or missing validation token'):
+            self.notebook.commit(entry['id'], 'test_checked', normalized, validation_token='foreign-token')
+        with self.assertRaisesRegex(ValueError, 'Invalid or missing validation token'):
+            self.notebook.commit(entry['id'], 'lean_verified', normalized, validation_token=token)
+        tampered = dict(normalized, extra='later edit')
+        with self.assertRaisesRegex(ValueError, 'Invalid or missing validation token'):
+            self.notebook.commit(entry['id'], 'test_checked', tampered, validation_token=token)
+        committed = self.notebook.commit(entry['id'], 'test_checked', normalized, validation_token=token)
+        self.assertEqual(committed['status'], 'test_checked')
+        with self.assertRaisesRegex(ValueError, 'Invalid or missing validation token'):
+            self.notebook.commit(entry['id'], 'test_checked', normalized, validation_token=token)
+
+    def test_commit_replaces_instead_of_merging_evidence(self):
+        entry = self.notebook.add_claim('B 0 = 1')
+        self.notebook.promote_test_checked(entry['id'], 'first', {'status': 'ok'})
+        self.assertIn('test', self.notebook.get(entry['id'])['evidence'])
+        normalized, token = self.notebook.validate_with_token(
+            entry['id'], 'lean_verified', {'exit_code': 0, 'code': 'theorem t : True := trivial'})
+        committed = self.notebook.commit(entry['id'], 'lean_verified', normalized, validation_token=token)
+        self.assertEqual(sorted(committed['evidence']), ['lean'])
+
+    def test_lean_placeholders_are_rejected(self):
+        codes = ('theorem t : B 0 = 1 := by sorry',
+                 'theorem t : B 0 = 1 := by exact sorryAx _',
+                 'axiom cheat : False',
+                 'theorem t : B 0 = 1 := by admit',
+                 'theorem t : B 0 = 1 := by native_decide')
+        for code in codes:
+            entry = self.notebook.add_claim(code)
+            with self.assertRaisesRegex(ValueError, 'forbidden token'):
+                self.notebook.promote_lean_verified(entry['id'], exit_code=0, code=code)
+            self.assertEqual(self.notebook.get(entry['id'])['status'], 'hypothesis')
+
+    def test_abstained_dependency_blocks_promotion(self):
+        premise = self.notebook.add_claim('abstained premise')
+        self.notebook.mark_abstained(premise['id'], 'ambiguous wording')
+        entry = self.notebook.add_claim('dependent claim', depends_on=[premise['id']])
+        with self.assertRaisesRegex(ValueError, 'refuted or abstained'):
+            self.notebook.promote_test_checked(entry['id'], 'c', {'status': 'ok'})
+        self.assertEqual(self.notebook.get(entry['id'])['status'], 'hypothesis')
+
+    def test_packet_skips_malformed_source_entries(self):
+        entry = self.notebook.add_claim('claim')
+        packet = build_verifier_packet(
+            self.notebook, entry['id'], self.db,
+            candidate_evidence={'sources': [{'document': 'wilf'}, 'junk', None, {}]})
+        self.assertEqual(packet['fresh_sources'], [])
+
+    def test_veto_discards_the_unused_token(self):
+        entry = self.notebook.add_claim('claim')
+        result = verify_entry(self.notebook, entry['id'], target_status='test_checked',
+                              evidence={'check_name': 'c', 'check_result': {'status': 'ok'}},
+                              judge_fn=lambda packet: {'verdict': 'refute', 'reason': 'counterexample'})
+        self.assertEqual((result['accepted'], result['status']), (False, 'refuted'))
+        self.assertEqual(self.notebook._pending_tokens, {})
 
 
 class StatusConstantTests(unittest.TestCase):
