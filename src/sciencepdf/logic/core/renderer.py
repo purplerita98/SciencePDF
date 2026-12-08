@@ -17,7 +17,7 @@ import copy, hashlib, json, sys
 from collections import Counter
 from pathlib import Path
 from . import formula as fm
-from .pilot_objects import OBJECTS
+from .pilot_data import DATA_AVAILABLE, DATA_ERROR, OBJECTS
 
 RENDERER_VERSION = 'sciencepdf.renderer/0.1'
 ROOT = Path(__file__).resolve().parents[4]
@@ -195,6 +195,8 @@ def assemble(question, target_ids, objects=None, extra_checks=(), token_budget=3
     objs = OBJECTS if objects is None else objects
     idx = {o['id']: o for o in objs}
     miss = [t for t in target_ids if t not in idx]
+    if miss and not DATA_AVAILABLE:
+        raise KeyError('%s; Ziel-Objekte nicht aufloesbar: %s' % (DATA_ERROR, miss))
     if miss: raise KeyError('Unbekannte Ziel-Objekte: %s' % miss)
     native = load_native() if native == 'auto' else native
     unresolved = set()

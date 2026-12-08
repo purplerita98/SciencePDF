@@ -5,7 +5,7 @@ description: Use when researching the local Wilf pilot. Ground answers in bounde
 
 # Project-local pilot instructions (not installed)
 
-Run `py -3.13 -X utf8 -B -m sciencepdf_knowledge.hermes51` from the SciencePDF project root and keep one subprocess per question. Send one JSON object per line. See [SCIENCEPDF-KNOWLEDGE-V5.1.md](../../SCIENCEPDF-KNOWLEDGE-V5.1.md) for the PowerShell example.
+Run `py -3.13 -X utf8 -B -m sciencepdf.knowledge.core.hermes51` from the SciencePDF project root and keep one subprocess per question. Send one JSON object per line; the adapter accepts at most 12 messages of at most 8192 bytes each and enforces its own search/context budget (4 searches, 4 contexts, 2400 characters per session).
 
 1. Translate the scientific intent to one short English phrase; keep significant mathematical operators distinct. Send `{"action":"search","query":"…"}`.
 2. Choose a relevant hit and send `{"action":"context","hit":<returned object>,"budget":600}`. Start with the most promising node, rather than reading the full page. If a distinct premise is missing, reformulate once or fetch a second relevant source. Do not repeat identical retrieval.

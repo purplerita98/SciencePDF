@@ -18,6 +18,8 @@ except ImportError:
     sync_playwright = None
 
 PILOT = ROOT / 'ui-work/quality-q2f/review-runs/43da163a76cf4ac19ec8cb724a701415'
+if not PILOT.is_dir():
+    raise unittest.SkipTest('Fixture fehlt: %s (ui-work/ ist nicht versioniert)' % PILOT)
 P41, P42 = 'p000041', 'p000042'
 
 

@@ -138,6 +138,17 @@ def launch(args):
     print(json.dumps(status))
 
 
+def _hermes_tree_default():
+    """Plattformneutraler Default: Env-Variable, dann Windows-Profil, dann POSIX-Home."""
+    explicit = os.environ.get('SCIENCEPDF_HERMES_TREE')
+    if explicit:
+        return Path(explicit)
+    local = os.environ.get('LOCALAPPDATA')
+    if local:
+        return Path(local) / 'hermes/hermes-agent'
+    return Path.home() / '.hermes/hermes-agent'
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--worker':
         worker(Path(sys.argv[2]))
@@ -152,7 +163,7 @@ def main():
     p.add_argument('--reasoning-measurement', action='store_true')
     p.add_argument('--thinking-budget', type=int, choices=(128,256,1024))
     p.add_argument('--notebook', action='store_true')
-    p.add_argument('--hermes-tree', type=Path, default=Path(os.environ['LOCALAPPDATA']) / 'hermes/hermes-agent')
+    p.add_argument('--hermes-tree', type=Path, default=_hermes_tree_default())
     launch(p.parse_args())
 
 

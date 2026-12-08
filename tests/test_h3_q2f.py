@@ -14,9 +14,11 @@ from sciencepdf.pipeline.v4.page_review import region_candidates
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'ui-work/quality-q2f/review-runs/6bd42156694d431c9f6f72567b5bac55'
+if not FIXTURE.is_dir():
+    raise unittest.SkipTest('Fixture fehlt: %s (ui-work/ ist nicht versioniert)' % FIXTURE)
 RUN, PAGE = 'e' * 32, 'p000014'
 SAMPLE = dict(active_ms=1200, wall_ms=2000)
-SPEC = importlib.util.spec_from_file_location('h3_metrics', ROOT.parent / 'tools/h3_metrics.py')
+SPEC = importlib.util.spec_from_file_location('h3_metrics', ROOT / 'tools/h3_metrics.py')
 METRICS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(METRICS)
 
