@@ -42,11 +42,8 @@ from .review_gate import (DERIVED_OPERATIONS, EVENT_SCHEMA, REGION_EDGE_TOLERANC
                           check_confirmation, check_origin, check_reason, check_route,
                           check_transition, check_attestation, editable as _gate_editable,
                           expected_transitions, origin_of_claim, ORIGIN_BY_PROPOSAL, ATTESTED_ORIGIN,
-                          matching_offered, region_coincident, region_iou, reject_offered,
-                          transition_of)
-
-# Herkuenfte, die als *belegt* gelten (aus einem geprueften Vorschau-Beleg).
-ATTESTED_ORIGINS = (ATTESTED_ORIGIN.get('drawn'), ATTESTED_ORIGIN.get('candidate'))
+                          ATTESTED_ORIGINS, matching_offered, region_coincident, region_iou,
+                          reject_offered, transition_of)
 
 def editable(group,action):
     """Zustandssperre aus der Übergangstabelle (eine Stelle: review_gate)."""
