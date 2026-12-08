@@ -413,14 +413,29 @@ def ensure_schema_columns(conn) -> None:
             conn.execute('ALTER TABLE units ADD COLUMN %s %s' % (name, declaration))
 
 
-def connect(db_path, create=True) -> sqlite3.Connection:
+def connect(db_path, create=True, *, readonly=None) -> sqlite3.Connection:
+    """Verbindung zur Wissens-DB; Lese-Verbindungen sind strikt lesend.
+
+    ``create=False`` oeffnet standardmaessig ``mode=ro`` + ``query_only``: ``verify()``
+    und die Suchbefehle duerfen die Datei nicht veraendern (kein WAL-Pragma, kein
+    ``-wal``/``-shm``-Schreiben). Der Import-Pfad bleibt schreibend.
+    """
     path = Path(db_path)
     if create:
         path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path))
+    if readonly is None:
+        readonly = not create
+    if readonly:
+        posix = path.resolve().as_posix()
+        safe = posix.replace('%', '%25').replace('?', '%3f').replace('#', '%23')
+        conn = sqlite3.connect(f'file:{safe}?mode=ro', uri=True)
+    else:
+        conn = sqlite3.connect(str(path))
+        conn.execute('PRAGMA journal_mode=WAL')
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA foreign_keys=ON')
-    conn.execute('PRAGMA journal_mode=WAL')
+    if readonly:
+        conn.execute('PRAGMA query_only=ON')
     return conn
 
 
