@@ -39,7 +39,10 @@ def process(pdf, physical, output, *, printed=None, dpi=180, poppler=None,
     code = {p.name: store.digest(p) for p in Path(__file__).parent.glob('*.py')}
     config = dict(schema=SCHEMA, source=pdf.as_uri(), physical=physical, printed=printed, dpi=dpi,
                   mode=mode, lang=lang, annotation_key=store.key(raw), code=code,
-                  pdfplumber=pdfplumber.__version__, poppler_sha256=store.digest(tool),
+                  pdfplumber=pdfplumber.__version__, pillow=extract.pillow_version(),
+                  traineddata={name: store.digest(path)
+                               for name, path in extract.traineddata(ocr_tool, lang).items()},
+                  poppler_sha256=store.digest(tool),
                   tesseract_sha256=store.digest(ocr_tool) if ocr_tool else None)
     identifier = store.key(config)
     parent = output / sha / f'p{physical:06d}'

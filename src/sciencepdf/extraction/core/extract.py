@@ -1,6 +1,7 @@
 """Adapters for the existing pdfplumber and Poppler installations."""
 import csv
 import io
+import os
 import re
 from collections import defaultdict
 
@@ -18,6 +19,44 @@ def resolve_tool(name, override=None):
     if not found or not Path(found).is_file():
         raise RuntimeError(f'{name} nicht gefunden; vorhandene Installation angeben')
     return Path(found).resolve()
+
+
+def tessdata_dir(tool):
+    """Verzeichnis der Tesseract-Sprachpakete: TESSDATA_PREFIX, sonst neben dem Binary."""
+    if not tool:
+        return None
+    candidates = []
+    prefix = os.environ.get('TESSDATA_PREFIX')
+    if prefix:
+        candidates.append(Path(prefix))
+    candidates.append(Path(tool).resolve().parent / 'tessdata')
+    for folder in candidates:
+        if folder.is_dir():
+            return folder
+    return None
+
+
+def traineddata(tool, lang):
+    """Sprachpakete zu `lang` ('deu' oder 'deu+eng') als {Dateiname: Pfad}.
+
+    Der Cache-Schluessel eines Bundles enthaelt ihre Digests: gleiche Tesseract-Binary,
+    aber ausgetauschte traineddata-Dateien ergaeben sonst dieselbe bundle_id bei
+    unterschiedlichem OCR-Ergebnis.
+    """
+    folder = tessdata_dir(tool)
+    if folder is None:
+        return {}
+    found = {}
+    for code in str(lang or '').split('+'):
+        name = f'{code.strip()}.traineddata'
+        path = folder / name
+        if code.strip() and path.is_file():
+            found[name] = path
+    return found
+
+
+def pillow_version():
+    return Image.__version__
 
 
 def run(args):

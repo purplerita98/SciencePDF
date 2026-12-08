@@ -3,8 +3,11 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import PIL
 from PIL import Image, ImageDraw, ImageFont
+from sciencepdf.extraction.core import extract
 from sciencepdf.pipeline.v4.pipeline import process
 from sciencepdf.extraction.core.store import digest
 
@@ -30,6 +33,11 @@ class Pipeline(unittest.TestCase):
         self.assertFalse(hit)
         self.assertEqual(data['page']['route'], 'ocr')
         self.assertEqual(data['document']['sha256'], digest(self.pdf))
+        # Der Cache-Schluessel muss die Sprachpakete und die Pillow-Version abdecken;
+        # sonst identifiziert dieselbe bundle_id unterschiedliche OCR-Ergebnisse.
+        self.assertEqual(data['config']['pillow'], PIL.__version__)
+        self.assertIn('deu.traineddata', data['config']['traineddata'])
+        self.assertEqual(len(data['config']['traineddata']['deu.traineddata']), 64)
         row = json.loads((bundle / 'chunks.jsonl').read_text(encoding='utf8').splitlines()[0])
         self.assertIn('Größe und Maß', row['text'])
         self.assertEqual(row['source']['physical'], 1)
@@ -83,3 +91,28 @@ class Pipeline(unittest.TestCase):
         ann.write_text(json.dumps(annotation), encoding='utf8')
         with self.assertRaisesRegex(ValueError, 'Quelle'):
             process(self.pdf, 1, self.out, mode='native', annotations=ann)
+
+
+class TrainedData(unittest.TestCase):
+    """Die Sprachpakete gehoeren in den Cache-Schluessel, sonst ist er unvollstaendig."""
+
+    def test_only_requested_language_packs_are_selected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / 'tessdata'
+            folder.mkdir()
+            (folder / 'deu.traineddata').write_bytes(b'deutsch')
+            (folder / 'eng.traineddata').write_bytes(b'english')
+            with mock.patch.dict(os.environ, {'TESSDATA_PREFIX': str(folder)}):
+                self.assertEqual(sorted(extract.traineddata('tesseract', 'deu+eng')),
+                                 ['deu.traineddata', 'eng.traineddata'])
+                self.assertEqual(list(extract.traineddata('tesseract', 'fra')), [])
+                self.assertEqual(list(extract.traineddata('tesseract', ' deu ')),
+                                 ['deu.traineddata'])
+                self.assertEqual(extract.traineddata(None, 'deu'), {})
+
+    def test_tessdata_prefers_the_configured_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / 'tessdata'
+            folder.mkdir()
+            with mock.patch.dict(os.environ, {'TESSDATA_PREFIX': str(folder)}):
+                self.assertEqual(extract.tessdata_dir('/nonexistent/tesseract'), folder)
