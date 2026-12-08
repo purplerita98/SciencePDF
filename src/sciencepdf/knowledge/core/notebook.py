@@ -8,10 +8,12 @@ A claim reaches a verified status only through a deterministic gate in this modu
 model verdicts can veto (see ``verifier.py``) but never promote on their own.
 """
 import hashlib
+import hmac
 import json
 import os
 import re
 import secrets
+import subprocess
 import tempfile
 from copy import deepcopy
 from pathlib import Path
@@ -45,6 +47,8 @@ class SharedNotebook:
         self._state = self._load()
         # Einmal-Tokens aus validate_with_token(); nur im Speicher, nie persistiert.
         self._pending_tokens: dict[str, tuple[str, str, str]] = {}
+        # HMAC-Secret fuer Ausfuehrungsbelege; pro Instanz zufaellig, nie in der Datei.
+        self._exec_secret: bytes = secrets.token_bytes(32)
 
     # --- persistence -------------------------------------------------------
 
@@ -204,15 +208,79 @@ class SharedNotebook:
                              'source': _copy(payload.get('source'))})
         return verified
 
-    @staticmethod
-    def _verified_test(evidence):
+    # --- signed execution receipts ----------------------------------------
+
+    def _sign_receipt(self, payload: dict) -> str:
+        """HMAC over the canonical receipt; the secret never leaves this instance."""
+        return hmac.new(self._exec_secret, _canonical(payload).encode('utf-8'),
+                        hashlib.sha256).hexdigest()
+
+    def run_check(self, check_name: str, runner, *, input_spec: dict | None = None) -> dict:
+        """Execute ``runner()`` once and return a signed, tamper-evident receipt.
+
+        Das Secret lebt nur in dieser Instanz: ein Beleg aus einer anderen
+        SharedNotebook-Instanz oder ein nachtraeglich geaenderter check_result
+        scheitert am Gate. Die Signatur selbst wird nie persistiert.
+        """
+        if not isinstance(check_name, str) or not check_name.strip():
+            raise ValueError('check_name must be a non-empty string')
+        if not callable(runner):
+            raise ValueError('runner must be callable')
+        try:
+            result = runner()
+        except Exception as exc:  # a crashing check is a failed check, never a pass
+            result = {'status': 'error', 'message': str(exc)}
+        if not isinstance(result, dict):
+            result = {'status': 'error', 'message': 'Check runner must return a dict'}
+        try:
+            output_sha256 = hashlib.sha256(_canonical(result).encode('utf-8')).hexdigest()
+        except (TypeError, ValueError):
+            result = {'status': 'error', 'message': 'Check result is not canonical JSON'}
+            output_sha256 = hashlib.sha256(_canonical(result).encode('utf-8')).hexdigest()
+        body = {'check_name': check_name.strip(), 'check_result': _copy(result),
+                'input_spec': _copy(input_spec or {}), 'output_sha256': output_sha256}
+        return dict(body, receipt_sig=self._sign_receipt(body))
+
+    def run_subprocess_check(self, check_name: str, cmd, *, timeout: float = 5.0, cwd=None) -> dict:
+        """Bounded subprocess check: no shell, hard timeout, signed receipt."""
+        if not isinstance(cmd, (list, tuple)) or not cmd:
+            raise ValueError('cmd must be a non-empty list')
+
+        def runner():
+            proc = subprocess.run(list(cmd), capture_output=True, text=True,
+                                  timeout=timeout, cwd=cwd)
+            return {'status': 'ok' if proc.returncode == 0 else 'error',
+                    'exit_code': proc.returncode, 'stdout': proc.stdout, 'stderr': proc.stderr}
+
+        spec = {'cmd': [str(part) for part in cmd], 'timeout': timeout,
+                'cwd': str(cwd) if cwd is not None else None}
+        return self.run_check(check_name, runner, input_spec=spec)
+
+    def _verified_test(self, evidence):
         name = evidence.get('check_name')
         result = evidence.get('check_result')
         if not isinstance(name, str) or not name.strip():
             raise ValueError('check_name must be a non-empty string')
         if not isinstance(result, dict) or result.get('status') != 'ok':
             raise ValueError('check_result status must be ok')
-        return {'check_name': name.strip(), 'check_result': _copy(result)}
+        output_sha256 = evidence.get('output_sha256')
+        signature = evidence.get('receipt_sig')
+        failure = 'test_checked requires a valid signed execution receipt from run_check()'
+        if not isinstance(output_sha256, str) or not isinstance(signature, str):
+            raise ValueError(failure)
+        body = {'check_name': name.strip(), 'check_result': _copy(result),
+                'input_spec': _copy(evidence.get('input_spec') or {}),
+                'output_sha256': output_sha256}
+        try:
+            expected = hashlib.sha256(_canonical(result).encode('utf-8')).hexdigest()
+        except (TypeError, ValueError):
+            raise ValueError(failure) from None
+        if output_sha256 != expected:
+            raise ValueError(failure)
+        if not hmac.compare_digest(signature, self._sign_receipt(body)):
+            raise ValueError(failure)
+        # receipt_sig verfaellt hier bewusst: persistiert wird nur Deterministik.
+        return body
 
     @staticmethod
     def _verified_lean(evidence):
@@ -268,10 +336,26 @@ class SharedNotebook:
         evidence, token = self.validate_with_token(entry_id, 'source_backed', {'sources': sources}, db)
         return self.commit(entry_id, 'source_backed', evidence, validation_token=token)
 
-    def promote_test_checked(self, entry_id: str, check_name: str, check_result: dict) -> dict:
-        evidence, token = self.validate_with_token(
-            entry_id, 'test_checked', {'check_name': check_name, 'check_result': check_result})
+    def promote_test_checked(self, entry_id: str, check_name: str, check_result: dict,
+                             *, receipt: dict | None = None) -> dict:
+        """Promote only with the signed receipt that run_check() produced."""
+        failure = 'test_checked requires a valid signed execution receipt from run_check()'
+        if not isinstance(receipt, dict):
+            raise ValueError(failure)
+        expected_name = check_name.strip() if isinstance(check_name, str) else check_name
+        if receipt.get('check_name') != expected_name:
+            raise ValueError('Receipt check_name does not match the submitted check')
+        if receipt.get('check_result') != check_result:
+            raise ValueError('Receipt check_result does not match the submitted result')
+        evidence, token = self.validate_with_token(entry_id, 'test_checked', dict(receipt))
         return self.commit(entry_id, 'test_checked', evidence, validation_token=token)
+
+    def run_and_promote_test_checked(self, entry_id: str, check_name: str, runner, *,
+                                     input_spec: dict | None = None) -> dict:
+        """Run the check once, then promote with its own signed receipt."""
+        receipt = self.run_check(check_name, runner, input_spec=input_spec)
+        return self.promote_test_checked(entry_id, check_name, receipt['check_result'],
+                                         receipt=receipt)
 
     def promote_lean_verified(self, entry_id: str, *, exit_code: int, code: str, stdout: str = '') -> dict:
         evidence, token = self.validate_with_token(

@@ -2,6 +2,7 @@
 import json
 import operator
 import subprocess
+import sys
 from pathlib import Path
 from threading import RLock
 from time import perf_counter
@@ -13,7 +14,7 @@ from .retrieval51 import KEY, Session, reader
 def polynomial(identity):
     if not isinstance(identity, str) or not 1 <= len(identity) <= 140:
         raise ValueError('Expected a polynomial identity (up to 140 characters)')
-    cmd = ['py', '-3.13', '-B', '-c', 'import json,sys; from sciencepdf.review.core.mathregions import symbolic; print(json.dumps(symbolic(sys.argv[1])))', identity]
+    cmd = [sys.executable, '-B', '-c', 'import json,sys; from sciencepdf.review.core.mathregions import symbolic; print(json.dumps(symbolic(sys.argv[1])))', identity]
     try:
         response = subprocess.run(cmd, cwd=Path(__file__).resolve().parents[4], capture_output=True,
                                   text=True, timeout=5, check=True)
