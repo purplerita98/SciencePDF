@@ -125,7 +125,7 @@ def launch(args):
         status |= dict(model=req['model'], limit_seconds=req['seconds'], thinking_budget=args.thinking_budget)
         started = time.perf_counter()
         env = {k: os.environ[k] for k in ('SYSTEMROOT','WINDIR','PATH','USERPROFILE','LOCALAPPDATA','APPDATA','TEMP','TMP','COMSPEC','PATHEXT','PROGRAMDATA','NVIDIA_VISIBLE_DEVICES') if k in os.environ}
-        env.update(HERMES_HOME=str(run / 'profile'), HERMES_DISABLE_LAZY_INSTALLS='1', UV_OFFLINE='1', PIP_NO_INDEX='1', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1', NO_PROXY='127.0.0.1,localhost', PYTHONPATH=str(ROOT))
+        env.update(HERMES_HOME=str(run / 'profile'), HERMES_DISABLE_LAZY_INSTALLS='1', UV_OFFLINE='1', PIP_NO_INDEX='1', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1', NO_PROXY='127.0.0.1,localhost', PYTHONPATH=os.pathsep.join((str(ROOT), str(ROOT / 'src'))))
         with (run / 'worker.log').open('wb') as out:
             try:
                 proc = subprocess.run([sys.executable, '-B', '-m', __spec__.name, '--worker', str(run)], env=env, cwd=run, stdout=out, stderr=subprocess.STDOUT, timeout=req['seconds'])
