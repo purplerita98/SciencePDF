@@ -10,7 +10,7 @@ The package uses a `src/` layout under `src/sciencepdf/`:
 |---|---|
 | `sciencepdf.extraction.core` | Native PDF text/table extraction, Poppler page rendering, OCR/Pepper client, and raster layout detection |
 | `sciencepdf.review.core` | Loopback-only web review server, semantic reconstruction, preflight checks, and math region inspection |
-| `sciencepdf.pipeline.v4` | Multi-stage v4 pipeline, Q2E/Q2F/Q2H review interfaces, and versioned knowledge store |
+| `sciencepdf.pipeline.v4` | Multi-stage v4 pipeline, Q2E/Q2F/Q2G review interfaces, and versioned knowledge store |
 | `sciencepdf.knowledge.core` | Derived SQLite/FTS5 knowledge index, spatial/math binding, and local agent tools |
 | `sciencepdf.logic.core` | Read-only logic pilot and structured knowledge queries |
 

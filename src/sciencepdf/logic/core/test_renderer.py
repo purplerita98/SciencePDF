@@ -3,7 +3,10 @@ Ausfuehren: py -3.13 -X utf8 -B -m unittest sciencepdf_logic.test_renderer -v   
 """
 import copy, json, unittest
 from . import formula as fm, renderer as R
-from .pilot_objects import OBJECTS
+from .pilot_data import DATA_AVAILABLE, DATA_ERROR, OBJECTS
+
+if not DATA_AVAILABLE:
+    raise unittest.SkipTest(DATA_ERROR)
 
 IDX = {o['id']: o for o in OBJECTS}
 NATIVE = R.load_native()

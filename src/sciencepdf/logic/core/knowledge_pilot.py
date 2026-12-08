@@ -162,8 +162,9 @@ class Pilot:
         try:sources=[self.source(k) for k in obj['units']]
         except KnowledgeError as exc:return dict(status='missing_coverage',topic=name,reason=str(exc))
         legacy_id={'negation':'vd.tt.not','konjunktion':'vd.tt.and','disjunktion':'vd.tt.or','implikation':'vd.tt.imp','äquivalenz':'vd.tt.iff','bewertung':'vd.def.2.2.1'}[name]
-        from .pilot_objects import OBJECTS as historical
-        old=next(x for x in historical if x['id']==legacy_id)
+        from .pilot_data import OBJECTS as historical
+        old=next((x for x in historical if x['id']==legacy_id),None)
+        if old is None:raise KnowledgeError('Pilotdaten fehlen oder Objekt unbekannt: %s'%legacy_id)
         if old['formal']:
             old_table=old['formal']['printed_rows']
             expected=[v for row in old_table for v in row] if isinstance(old_table[0],list) else old_table

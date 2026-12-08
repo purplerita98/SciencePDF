@@ -1,13 +1,30 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "sciencepdf-pipeline"
 version = "0.4.0"
 description = "Layered pipeline for extracting, reviewing, indexing, and evaluating scientific PDFs"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "pdfplumber>=0.10",
+    "pdfminer.six>=20221105",
+    "Pillow>=10.0",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "psutil>=5.9",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Text Processing",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
