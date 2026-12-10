@@ -206,8 +206,11 @@ class ClassifyTest(unittest.TestCase):
                          classify(self.group(state='approved', source=self.attested_source()),
                                   set(), triage_decision='auto_pass'))
 
-    def test_auto_consistent_is_not_a_persisted_class(self):
-        self.assertNotIn('auto_consistent', CLASSES)
+    def test_auto_consistent_is_a_class_but_never_a_verification(self):
+        # Seit v2 persistiert: die Klasse existiert, bleibt aber von jeder
+        # menschlichen Belegklasse getrennt.
+        self.assertIn('auto_consistent', CLASSES)
+        self.assertNotIn('auto_consistent', ('verified_region', 'verified_no_region'))
 
 
 if __name__ == '__main__':

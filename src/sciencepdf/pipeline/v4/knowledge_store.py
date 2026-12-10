@@ -10,11 +10,10 @@ Verifikationsklassen (nie stillschweigend aufgewertet):
   verified_no_region  menschlich freigegeben, aber ohne belegte Quellenregion (auch:
                       eine unbelegte Clientbox ist kein Nachweis)
   unverified          nicht/teilweise freigegeben, zurueckgezogen oder zurueckgestellt
+  auto_consistent     deterministisch unauffaellig (Triage), **nicht** menschlich geprueft;
+                      entsteht nur mit ``collect(..., apply_triage=True)`` und niemals aus
+                      einem Freigabeereignis
   blocked             Konflikt, Integritaetsproblem oder nicht darstellbare Gruppe
-
-Zusaetzlich berechnet :func:`classify` auf Wunsch ``auto_consistent`` (deterministische
-Triage ohne menschliche Pruefung). Diese Klasse ist kein Nachweis, hat keinen
-Vorrang vor ``approved``/``blocked`` und wird noch nicht persistiert.
 """
 from __future__ import annotations
 
@@ -26,10 +25,13 @@ import sqlite3
 import sys
 from pathlib import Path
 from .regions import bbox_ok
+from .triage import evaluate_unit, page_meta_from_disk, unit_from_nodes
 
 LEGACY_SCHEMA = 'verified-knowledge-1'
+# v3 bleibt: die zusaetzliche Klasse ist additiv, und knowledge_pilot akzeptiert nur
+# current/legacy - ein Versionssprung wuerde bestehende Datenbanken unlesbar machen.
 SCHEMA_VERSION = 'verified-knowledge-3'
-CLASSES = ('verified_region', 'verified_no_region', 'unverified', 'blocked')
+CLASSES = ('verified_region', 'verified_no_region', 'auto_consistent', 'unverified', 'blocked')
 DEFAULT_DB = 'knowledge-work/verified-knowledge.sqlite'
 
 
@@ -108,8 +110,14 @@ def extract_formulas(text: str) -> list:
     return [f for f in (norm_formula(x) for x in out) if f]
 
 
-def collect(run_dir) -> dict:
-    """Liest den Run read-only und liefert ein vollstaendiges Pack samt Integritaetspruefungen."""
+def collect(run_dir, *, apply_triage: bool = False) -> dict:
+    """Liest den Run read-only und liefert ein vollstaendiges Pack samt Integritaetspruefungen.
+
+    ``apply_triage=True`` ist ein Opt-in: zusaetzlich zur menschlichen Freigabe wird je
+    Einheit die deterministische Triage befragt (``pipeline.v4.triage``). Sie kann nur
+    ``unverified`` zu ``auto_consistent`` machen - ``blocked`` und jede Freigabe behalten
+    Vorrang, und ``verified_region`` braucht weiterhin einen attestierten Regionsbeleg.
+    """
     from .review_engine import ReviewEngine  # lokaler Import: Backend bleibt unveraendert
 
     run = Path(run_dir).resolve(strict=True)
@@ -170,6 +178,7 @@ def collect(run_dir) -> dict:
         if not snap['reviewable']:
             errors.append(f'{page}: projection is not bound to current review evidence')
         pdir = run / page
+        triage_meta = page_meta_from_disk(pdir) if apply_triage else None
         size_px = view.get('size_px') or []
         image_path = pdir / 'source' / 'page.png'
         record = json.loads((pdir / 'draft' / 'record.json').read_text(encoding='utf-8'))
@@ -231,7 +240,13 @@ def collect(run_dir) -> dict:
 
         approved_pages = 0
         for group in view['groups']:
-            klass = classify(group, warnings)
+            triage_decision = None
+            if triage_meta is not None:
+                members_for_triage = [by_id[m] for m in group['members'] if m in by_id]
+                triage_decision, _reasons = evaluate_unit(triage_meta, unit_from_nodes(
+                    group['id'], group['kind'], members_for_triage,
+                    warning=group['id'] in warnings))
+            klass = classify(group, warnings, triage_decision=triage_decision)
             bbox = None
             src = group.get('source') or {}
             verified_region = False
@@ -357,7 +372,7 @@ def structure_rows(pack):
             for page, data in pack['structures'].items()]
 
 
-SCHEMA = """
+_SCHEMA_HEAD = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents(
@@ -370,16 +385,21 @@ CREATE TABLE IF NOT EXISTS pages(
   reviewable INTEGER NOT NULL, image_rel TEXT);
 CREATE TABLE IF NOT EXISTS page_structures(
   page_id TEXT PRIMARY KEY REFERENCES pages(page_id), projection_json TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS units(
+"""
+
+# Eine Vorlage fuer Neuanlage UND Migration: die migrierte Tabelle muss exakt der
+# kanonischen Definition entsprechen, sonst driften Altbestand und Neubau auseinander.
+_UNITS_TABLE = """CREATE TABLE IF NOT EXISTS {name}(
   unit_id TEXT PRIMARY KEY, page_id TEXT NOT NULL REFERENCES pages(page_id),
   group_id TEXT NOT NULL, kind TEXT, structural INTEGER, relationship TEXT, conflict INTEGER,
-  state TEXT NOT NULL, verification_class TEXT NOT NULL CHECK(verification_class IN
-    ('verified_region','verified_no_region','unverified','blocked')),
+  state TEXT NOT NULL, verification_class TEXT NOT NULL CHECK(verification_class IN {check}),
   member_count INTEGER, revision INTEGER, renderable INTEGER, snapshot_sha256 TEXT,
   receipt_json TEXT, source_status TEXT, bbox_json TEXT, source_actor TEXT, source_reason TEXT,
   source_at TEXT, source_image_sha256 TEXT, source_scope TEXT, source_evidence TEXT,
   region_origin TEXT, attestation TEXT, region_attested INTEGER NOT NULL DEFAULT 0,
-  open_hint_count INTEGER NOT NULL DEFAULT 0, UNIQUE(page_id, group_id));
+  open_hint_count INTEGER NOT NULL DEFAULT 0, UNIQUE(page_id, group_id))"""
+
+_SCHEMA_TAIL = """
 CREATE TABLE IF NOT EXISTS nodes(
   node_key TEXT PRIMARY KEY, page_id TEXT NOT NULL REFERENCES pages(page_id),
   unit_id TEXT NOT NULL REFERENCES units(unit_id), node_id TEXT NOT NULL, kind TEXT,
@@ -418,6 +438,10 @@ CREATE TABLE IF NOT EXISTS formulas(
 CREATE INDEX IF NOT EXISTS idx_formulas_expr ON formulas(expr);
 """
 
+_CLASS_CHECK = '(%s)' % ','.join("'%s'" % name for name in CLASSES)
+SCHEMA = (_SCHEMA_HEAD + _UNITS_TABLE.format(name='units', check=_CLASS_CHECK) + ';\n'
+          + _SCHEMA_TAIL)
+
 
 # Belegspalten der Runde 5; Altbestand (verified-knowledge-2) wird erweitert,
 # damit ein bestehendes Dokument-Set weiter importierbar bleibt.
@@ -430,6 +454,74 @@ def ensure_schema_columns(conn) -> None:
     for name, declaration in _UNIT_COLUMNS.items():
         if name not in have:
             conn.execute('ALTER TABLE units ADD COLUMN %s %s' % (name, declaration))
+
+
+def units_ddl(name: str = 'units') -> str:
+    """Kanonische ``units``-Definition - identisch fuer Neuanlage und Migration."""
+    return _UNITS_TABLE.format(name=name, check=_CLASS_CHECK)
+
+
+def _units_create_sql(conn) -> str:
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='units'").fetchone()
+    if row is None:
+        return ''
+    return (row['sql'] if isinstance(row, sqlite3.Row) else row[0]) or ''
+
+
+def has_triage_class(conn) -> bool:
+    """True, wenn ``units.verification_class`` bereits ``auto_consistent`` erlaubt."""
+    return 'auto_consistent' in _units_create_sql(conn)
+
+
+def migrate_units_classes(conn) -> bool:
+    """Erweitert den CHECK auf ``units.verification_class`` um ``auto_consistent``.
+
+    SQLite kann CHECK-Constraints nicht aendern, deshalb wird die Tabelle in einer
+    Transaktion neu aufgebaut: Fremdschluessel waehrend des Umbaus aus, Zeilen
+    unveraendert uebernehmen, Indizes neu anlegen, danach Fremdschluessel wieder an
+    und ``foreign_key_check`` gegen ``units``. Liefert True nur bei echtem Umbau.
+    """
+    if not _units_create_sql(conn):
+        return False
+    if has_triage_class(conn):
+        return False
+
+    conn.commit()
+    conn.execute('PRAGMA foreign_keys=OFF')
+    try:
+        with conn:
+            conn.execute('DROP TABLE IF EXISTS units_rebuild')
+            conn.execute(units_ddl('units_rebuild'))
+            new_cols = [row['name'] for row in conn.execute('PRAGMA table_info(units_rebuild)')]
+            old_cols = [row['name'] for row in conn.execute('PRAGMA table_info(units)')]
+            unknown = [name for name in old_cols if name not in new_cols]
+            if unknown:
+                raise IntegrityError('units hat Spalten ausserhalb des Schemas: %s'
+                                     % ', '.join(unknown))
+            shared = [name for name in new_cols if name in old_cols]
+            conn.execute('INSERT INTO units_rebuild(%s) SELECT %s FROM units'
+                         % (', '.join(shared), ', '.join(shared)))
+            conn.execute('DROP TABLE units')
+            conn.execute('ALTER TABLE units_rebuild RENAME TO units')
+            conn.execute('CREATE INDEX IF NOT EXISTS idx_units_class ON units(verification_class)')
+            conn.execute('CREATE INDEX IF NOT EXISTS idx_units_page ON units(page_id)')
+        broken = [row for row in conn.execute('PRAGMA foreign_key_check')
+                  if (row['parent'] if isinstance(row, sqlite3.Row) else row[2]) == 'units']
+        if broken:
+            raise IntegrityError('units-Migration hinterlaesst Fremdschluesselverletzungen: %r'
+                                 % [tuple(row) for row in broken[:5]])
+    finally:
+        if conn.in_transaction:
+            conn.rollback()
+        conn.execute('PRAGMA foreign_keys=ON')
+    return True
+
+
+def migrate_schema(conn) -> dict:
+    """Bringt eine bestehende Datenbank auf das aktuelle Schema (idempotent)."""
+    ensure_schema_columns(conn)
+    rebuilt = migrate_units_classes(conn)
+    return dict(schema=SCHEMA_VERSION, classes=list(CLASSES), units_rebuilt=rebuilt)
 
 
 def connect(db_path, create=True) -> sqlite3.Connection:
@@ -451,6 +543,7 @@ def counts(conn) -> dict:
                 verified_region=q("SELECT COUNT(*) FROM units WHERE verification_class='verified_region'"),
                 verified_no_region=q("SELECT COUNT(*) FROM units WHERE verification_class='verified_no_region'"),
                 unverified=q("SELECT COUNT(*) FROM units WHERE verification_class='unverified'"),
+                auto_consistent=q("SELECT COUNT(*) FROM units WHERE verification_class='auto_consistent'"),
                 blocked=q("SELECT COUNT(*) FROM units WHERE verification_class='blocked'"))
 
 
@@ -460,7 +553,7 @@ def import_pack(pack, db_path, force=False) -> dict:
     conn = connect(db_path)
     try:
         conn.executescript(SCHEMA)
-        ensure_schema_columns(conn)
+        migrate_schema(conn)
         prev = counts(conn)
         prev_verified = prev['verified_region'] + prev['verified_no_region']
         new_verified = pack['stats']['classes']['verified_region'] + pack['stats']['classes']['verified_no_region']
@@ -549,8 +642,8 @@ def import_pack(pack, db_path, force=False) -> dict:
         conn.close()
 
 
-def import_run(run_dir, db_path=DEFAULT_DB, force=False) -> dict:
-    return import_pack(collect(run_dir), db_path, force=force)
+def import_run(run_dir, db_path=DEFAULT_DB, force=False, *, apply_triage=False) -> dict:
+    return import_pack(collect(run_dir, apply_triage=apply_triage), db_path, force=force)
 
 
 # ---------------------------------------------------------------- Abfragen
@@ -636,12 +729,13 @@ def summary(conn) -> dict:
                 integrity_failures=len(integ), failed_checks=integ[:20],
                 open_hints=hints_open,
                 disclaimer='Nur der vom Review-Backend gemeldete Zustand. verified_no_region ist '
-                           'menschlich freigegeben, aber ohne bestaetigte Quellenregion.')
+                           'menschlich freigegeben, aber ohne bestaetigte Quellenregion. '
+                           'auto_consistent ist deterministisch unauffaellig, aber ungeprueft.')
 
 
-def verify(conn, run_dir) -> dict:
+def verify(conn, run_dir, *, apply_triage: bool = False) -> dict:
     """Prueft die DB gegen den aktuellen Run, ohne zu schreiben."""
-    pack = collect(run_dir)
+    pack = collect(run_dir, apply_triage=apply_triage)
     stored = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM meta')}
     problems = []
     if pack['errors']:
@@ -668,6 +762,8 @@ def main(argv=None) -> int:
     i = sp('import', help='Run-Kopie exportieren und importieren')
     i.add_argument('--run', required=True)
     i.add_argument('--force', action='store_true')
+    i.add_argument('--triage', action='store_true',
+                   help='deterministische Triage anwenden (auto_consistent statt unverified)')
 
     s = sp('search', help='Volltextsuche (FTS5, Phrasensuche)')
     s.add_argument('query')
@@ -691,10 +787,12 @@ def main(argv=None) -> int:
     sp('hints', help='Offene Pruefhinweise')
     v = sp('verify', help='DB gegen Run pruefen (ohne Schreiben)')
     v.add_argument('--run', required=True)
+    v.add_argument('--triage', action='store_true',
+                   help='Triage wie beim Import beruecksichtigen (auto_consistent)')
 
     a = ap.parse_args(argv)
     if a.cmd == 'import':
-        res = import_run(a.run, a.db, force=a.force)
+        res = import_run(a.run, a.db, force=a.force, apply_triage=a.triage)
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
     conn = connect(a.db, create=False)
@@ -727,7 +825,7 @@ def main(argv=None) -> int:
                                   "ORDER BY page_id,type"):
                 print('%s %-14s %s' % (r['page_id'], (r['unit_id'] or 'Seite').split('/')[-1], r['message']))
         elif a.cmd == 'verify':
-            res = verify(conn, a.run)
+            res = verify(conn, a.run, apply_triage=a.triage)
             print(json.dumps(res, indent=2, ensure_ascii=False))
             return 0 if res['ok'] else 2
     finally:

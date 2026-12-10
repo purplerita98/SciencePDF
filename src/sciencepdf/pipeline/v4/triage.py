@@ -238,6 +238,13 @@ def _unit_text(members: list) -> str:
     return '\n\n'.join(parts)
 
 
+def unit_from_nodes(group_id: str, kind: str, member_nodes: list, *,
+                    warning: bool = False) -> dict:
+    """Einheiten-Dict aus bereits aufgeloesten Knoten (gleiche Textregel wie im CLI)."""
+    return dict(unit=group_id, kind=kind, kinds=[m.get('kind') for m in member_nodes],
+                text=_unit_text(member_nodes), warning=bool(warning))
+
+
 def units_from_control(control: dict, page_id: str) -> list[dict]:
     """Bildet die Einheiten wie ``review_engine._view``/``page_review.unit_members``."""
     from .page_review import unit_members
