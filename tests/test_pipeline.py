@@ -5,10 +5,26 @@ import unittest
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+from sciencepdf.extraction.core import extract
 from sciencepdf.pipeline.v4.pipeline import process
 from sciencepdf.extraction.core.store import digest
 
 
+def _tool(name):
+    try:
+        extract.resolve_tool(name)
+    except RuntimeError:
+        return False
+    return True
+
+
+# Ohne Poppler kann `process()` gar nicht starten; der Test soll dann ueberspringen,
+# nicht als Fehler eines fremden Systems erscheinen.
+requires_poppler = unittest.skipUnless(_tool('pdftoppm'), 'Poppler (pdftoppm) nicht gefunden')
+requires_tesseract = unittest.skipUnless(_tool('tesseract'), 'Tesseract nicht gefunden')
+
+
+@requires_poppler
 class Pipeline(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -25,6 +41,7 @@ class Pipeline(unittest.TestCase):
         img.save(self.pdf, 'PDF', resolution=150)
         self.out = self.root / 'out'
 
+    @requires_tesseract
     def test_scan_ocr_and_source_refs(self):
         bundle, data, hit = process(self.pdf, 1, self.out, lang='deu')
         self.assertFalse(hit)

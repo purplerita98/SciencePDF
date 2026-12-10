@@ -1,11 +1,13 @@
 """Read-only spatial overlay. No changes to draft nodes or review identities."""
-from sciencepdf.extraction.core.extract import LOCAL_POPPLER
-import os, shutil
+from sciencepdf import paths
 import hashlib,json,math,re,stat,subprocess,tempfile,threading,time,unicodedata,struct
 from pathlib import Path
 from functools import lru_cache
-EXE=Path(os.environ.get('SCIENCEPDF_PDFTOPPM') or shutil.which('pdftoppm') or LOCAL_POPPLER)
-CACHE=Path(__file__).resolve().parents[4]/'webui'/'crop-cache';LOCK=threading.Lock();DPIS=(180,300,450,600)
+EXE=paths.poppler_binary()
+def exe()->Path:
+ if EXE is None:raise RuntimeError('pdftoppm nicht gefunden; SCIENCEPDF_PDFTOPPM oder PATH angeben')
+ return EXE
+CACHE=paths.webui_dir()/'crop-cache';LOCK=threading.Lock();DPIS=(180,300,450,600)
 def sha(b):return hashlib.sha256(b).hexdigest()
 def window(b,base,dpi,size):
  if dpi not in DPIS or base!=180 or len(b)!=4 or not all(math.isfinite(v) for v in b) or not (0<=b[0]<b[2]<=size[0] and 0<=b[1]<b[3]<=size[1]):raise ValueError('Region/DPI ungültig')
@@ -70,13 +72,13 @@ def render(run,page,node,dpi):
  if not pdf.is_absolute() or str(pdf).startswith(('\\\\','//')) or pdf.suffix.lower()!='.pdf' or pdf!=Path(data['document']['path']) or safe(pdf).stat().st_size>300_000_000:raise ValueError('PDF-Pfad')
  raw=pdf.read_bytes();digest=sha(raw)
  if digest!=doc['document_id']:raise ValueError('PDF-Identität geändert')
- spec=dict(document=digest,page=int(page[1:]),version=doc['version'],node=node,region=rec,render_sha=c['page_ref']['render_sha256'],size=c['size_px'],base_dpi=180,cropbox=data['page']['cropbox'],pixel_window=[x,y,w,h],dpi=dpi,renderer=sha(EXE.read_bytes()),flags='cropbox/png/singlefile')
+ spec=dict(document=digest,page=int(page[1:]),version=doc['version'],node=node,region=rec,render_sha=c['page_ref']['render_sha256'],size=c['size_px'],base_dpi=180,cropbox=data['page']['cropbox'],pixel_window=[x,y,w,h],dpi=dpi,renderer=sha(exe().read_bytes()),flags='cropbox/png/singlefile')
  key=sha(json.dumps(spec,sort_keys=True).encode());safe(CACHE).mkdir(exist_ok=True);entry=safe(CACHE/key)
  with LOCK:
   if entry.exists():
    blob=safe(entry/'crop.png').read_bytes();meta=json.loads(safe(entry/'record.json').read_bytes());
    if meta['spec']!=spec or meta['sha256']!=sha(blob):raise ValueError('Cropcache beschädigt')
    return blob,meta,True
-  start=time.perf_counter();args=['-cropbox','-singlefile','-f',str(spec['page']),'-l',str(spec['page']),'-r',str(dpi),'-x',str(x),'-y',str(y),'-W',str(w),'-H',str(h),'-png','-'];cp=subprocess.run([str(EXE),*args],input=raw,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25,check=True);blob=cp.stdout
+  start=time.perf_counter();args=['-cropbox','-singlefile','-f',str(spec['page']),'-l',str(spec['page']),'-r',str(dpi),'-x',str(x),'-y',str(y),'-W',str(w),'-H',str(h),'-png','-'];cp=subprocess.run([str(exe()),*args],input=raw,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25,check=True);blob=cp.stdout
   if blob[:8]!=b'\x89PNG\r\n\x1a\n' or struct.unpack('>II',blob[16:24])!=(w,h):raise ValueError('Unerwartete Rendergröße')
   meta=dict(spec=spec,dimensions=[w,h],seconds=time.perf_counter()-start,bytes=len(blob),sha256=sha(blob));tmp=Path(tempfile.mkdtemp(dir=CACHE));(tmp/'crop.png').write_bytes(blob);(tmp/'record.json').write_text(json.dumps(meta,indent=2),encoding='utf8');tmp.rename(entry);return blob,meta,False

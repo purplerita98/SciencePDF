@@ -96,13 +96,13 @@ def bound_render(original, physical, size, document_sha, image_hash, render, too
                               RENDERS, RENDER_LIMIT)
     except _ForeignTool:
         return None, 'tool_hash_mismatch'
-    except (OSError, TypeError, ValueError, KeyError, subprocess.SubprocessError):
+    except (OSError, RuntimeError, TypeError, ValueError, KeyError, subprocess.SubprocessError):
         return None, 'render_unavailable'
     return (data, None) if data else (None, 'render_unavailable')
 
 
 def _reproduce(original, physical, dpi, image_hash, tool_hash):
-    tool = Path(LOCAL_POPPLER)
+    tool = Path(LOCAL_POPPLER) if LOCAL_POPPLER else resolve_tool('pdftoppm')
     with tool.open('rb') as stream:
         if hashlib.file_digest(stream, 'sha256').hexdigest() != tool_hash:
             raise _ForeignTool('andere Poppler-Version')

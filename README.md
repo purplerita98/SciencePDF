@@ -16,7 +16,9 @@ The package uses a `src/` layout under `src/sciencepdf/`:
 
 ## Installation
 
-Requires Python 3.11+ (tested with Python 3.13) and [Poppler](https://poppler.freedesktop.org/) (`pdftoppm`) for page rendering. The runtime dependencies (`pdfplumber`, `pdfminer.six`, `Pillow`, `numpy`, `scipy`, `psutil`) are declared in `pyproject.toml`; the `test` extra adds pytest.
+Requires Python 3.11+ (tested with Python 3.13) and [Poppler](https://poppler.freedesktop.org/) (`pdftoppm`) for page rendering. Scanned pages without a text layer additionally need [Tesseract](https://github.com/tesseract-ocr/tesseract) (`tesseract`) plus the matching language packs — `--mode ocr --lang deu` fails without them. The runtime dependencies (`pdfplumber`, `pdfminer.six`, `Pillow`, `numpy`, `scipy`, `psutil`) are declared in `pyproject.toml`; the `test` extra adds pytest.
+
+Poppler is resolved in one place (`sciencepdf.paths`) and used by extraction, knowledge and the v4 pipeline alike: `--poppler` → `SCIENCEPDF_PDFTOPPM` (file) → `SCIENCEPDF_POPPLER_BIN` (directory) → `PATH` → a `poppler-*` installation next to the checkout. A path you set explicitly but that does not exist is reported as an error instead of silently falling back. Tests that need `pdftoppm` or `tesseract` skip when the binary is missing, so a fresh clone stays green without them.
 
 ```powershell
 git clone https://github.com/purplerita98/SciencePDF.git
@@ -30,8 +32,9 @@ External tools, book directories, and local model endpoints are configured via e
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `SCIENCEPDF_PDFTOPPM` | Path to `pdftoppm` executable | Auto-detected via `PATH` |
-| `SCIENCEPDF_POPPLER_BIN` | Directory containing Poppler binaries | Auto-detected via `PATH` |
+| `SCIENCEPDF_PDFTOPPM` | Path to `pdftoppm` executable (wins over `PATH` and auto-detection) | Auto-detected |
+| `SCIENCEPDF_POPPLER_BIN` | Directory containing Poppler binaries | Auto-detected |
+| `SCIENCEPDF_WEBUI` | Directory holding the web UI resources (`assets/`, `bindings/`); needed when the package is installed outside a checkout | Installed `data-files`, else the checkout |
 | `SCIENCEPDF_BOOKS_DIR` | Directory containing source PDFs | `./books` |
 | `SCIENCEPDF_PEPPER_URL` | Base URL for local OCR model server | `http://127.0.0.1:8085` |
 | `SCIENCEPDF_PEPPER_PORT` | Port for local OCR model server | `8085` |

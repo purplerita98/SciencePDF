@@ -9,12 +9,32 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from sciencepdf import paths
+
 ARTIFACT = re.compile(r'\(cid:\d+\)|\ufffd')
-LOCAL_POPPLER = Path(__file__).resolve().parents[5] / 'poppler-26.09.0/Library/bin/pdftoppm.exe'
+# Projektlokale Poppler-Installation (gesucht, nicht verdrahtet); None wenn keine da ist.
+LOCAL_POPPLER = paths.local_poppler()
 
 
 def resolve_tool(name, override=None):
-    found = override or shutil.which(name) or (LOCAL_POPPLER if name == 'pdftoppm' else None)
+    """Findet ein externes Werkzeug: explizit -> Umgebung -> PATH -> projektlokal.
+
+    Ein explizit genanntes, aber fehlendes Werkzeug ist ein Fehler: wer
+    ``--poppler`` oder ``SCIENCEPDF_PDFTOPPM`` setzt, will nicht stillschweigend
+    eine andere Installation bekommen.
+    """
+    if override:
+        path = Path(override).expanduser()
+        if not path.is_file():
+            raise RuntimeError(f'{name}: angegebener Pfad existiert nicht: {override}')
+        return path.resolve()
+    if name == 'pdftoppm':
+        found = paths.poppler_binary()
+        if found:
+            return found
+        raise RuntimeError('pdftoppm nicht gefunden; --poppler, SCIENCEPDF_PDFTOPPM, '
+                           'SCIENCEPDF_POPPLER_BIN oder PATH angeben')
+    found = shutil.which(name)
     if not found or not Path(found).is_file():
         raise RuntimeError(f'{name} nicht gefunden; vorhandene Installation angeben')
     return Path(found).resolve()
