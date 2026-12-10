@@ -14,11 +14,12 @@ from sciencepdf.review.core.review import atomic_json
 from .review_engine import ReviewEngine, reset_checked
 from .review_gate import check_route
 from .q2g import Controller as Q2GController, offered_regions
+from sciencepdf import paths
 ROOT=Path(__file__).resolve().parents[4]
 APP=ROOT/'ui-work/quality-q2f';WORK=ROOT/'v4-work/sciencepdf-app'
 RUNS=APP/'review-runs';JOBS=APP/'jobs';STORES=APP/'knowledge'
 HTML=Path(__file__).with_name('q2f.html')
-ASSETS=(HTML.parent.parents[3]/'webui'/'assets').resolve()
+ASSETS=(paths.webui_dir()/'assets').resolve()
 # Laufende Softwareversion: einmal beim Start aus den tatsaechlich geladenen Dateien.
 VERSION='4.0-h3.2'
 BUILD_FILES=('q2f.py','q2f.html','page-review.js','math-render.js')
@@ -33,7 +34,7 @@ def asset_path(name):
  # Whitelist: genau ein freigegebenes Asset, aufgeloest und gegen Traversal geprueft.
  if name!='mathjax-3.2.1.js':raise ValueError('Asset nicht freigegeben')
  p=(ASSETS/name).resolve()
- if p.name!=name or p.parent!=ASSETS or not p.is_file():raise ValueError('Asset nicht verfügbar')
+ if p.name!=name or p.parent!=ASSETS or not p.is_file():raise ValueError('Asset nicht verfügbar: %s (SCIENCEPDF_WEBUI setzen)'%(ASSETS/name))
  return p
 
 
@@ -207,7 +208,7 @@ class App:
    threading.Thread(target=self.worker,args=(jid,jobfile),daemon=True).start();return j
  def worker(self,jid,jobfile):
   try:
-   from sciencepdf.extraction.core.extract import LOCAL_POPPLER as _LP;env=os.environ.copy();env.pop('PYTHONPATH',None);env.pop('PYTHONHOME',None);_pop=os.environ.get('SCIENCEPDF_POPPLER_BIN') or (str(_LP.parent) if _LP.parent.is_dir() else '');env['PATH']=(_pop+os.pathsep+env['PATH']) if _pop else env['PATH']
+   from sciencepdf.extraction.core.extract import LOCAL_POPPLER as _LP;env=os.environ.copy();env.pop('PYTHONPATH',None);env.pop('PYTHONHOME',None);_pop=os.environ.get('SCIENCEPDF_POPPLER_BIN') or (str(_LP.parent) if _LP and _LP.parent.is_dir() else '');env['PATH']=(_pop+os.pathsep+env['PATH']) if _pop else env['PATH']
    cmd=[sys.executable,'-X','utf8','-B','-m','sciencepdf.pipeline.v4.import_job',str(jobfile),str(WORK),str(RUNS),str(ROOT)]
    with jobfile.with_name('import.log').open('a',encoding='utf8') as out:
     out.write('\n--- Q2J: seitenweise Veröffentlichung ---\n');out.flush()

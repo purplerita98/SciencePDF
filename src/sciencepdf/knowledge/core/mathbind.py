@@ -4,6 +4,7 @@ from pathlib import Path
 import pdfplumber
 try:from . import spatial as sp
 except ImportError:import spatial as sp
+from sciencepdf import paths
 
 def norm(s):return ''.join(unicodedata.normalize('NFKC',s).translate(str.maketrans({'−':'-','’':"'",'′':"'"})).split())
 def pattern(body):
@@ -76,7 +77,7 @@ def align(data,c,pg,regions):
     return out
 
 def key(c,doc):return sp.sha(json.dumps([doc['version'],c['page_ref'],sp.sha(json.dumps(c['nodes'],sort_keys=True).encode()),sp.sha(Path(__file__).read_bytes())],sort_keys=True).encode())
-DIRECTORY=Path(__file__).resolve().parents[4]/'webui'/'bindings'
+DIRECTORY=paths.webui_dir()/'bindings'
 def overlay(data,c,doc):
     regions=sp.mappings(data,c);f=sp.safe(DIRECTORY/(key(c,doc)+'.json'))
     if f.exists():

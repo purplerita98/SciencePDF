@@ -29,6 +29,12 @@ test = ["pytest>=8"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Die WebUI-Ressourcen liegen ausserhalb des Pakets. Ohne diesen Block fehlen sie
+# in einem Wheel; `sciencepdf.paths.webui_dir()` findet dann nur den Checkout.
+[tool.setuptools.data-files]
+"webui/assets" = ["webui/assets/*"]
+"webui/bindings" = ["webui/bindings/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 norecursedirs = [

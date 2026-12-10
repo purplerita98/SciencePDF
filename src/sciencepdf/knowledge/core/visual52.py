@@ -1,6 +1,5 @@
 """Bind benchmark-approved page crops to the general Pepper tool."""
-from sciencepdf.extraction.core.extract import LOCAL_POPPLER
-import os, shutil
+from sciencepdf import paths
 from pathlib import Path
 import hashlib
 from sciencepdf.extraction.core.pepper import Pepper
@@ -12,7 +11,7 @@ def factory_for(req, *, cache_dir=None):
     def make(reserve):
         cache = cache_dir or work / ('pepper-cache-socratic' if req.get('port') == 8086 else 'pepper-cache')
         ocr = Pepper({k: v['path'] for k, v in sources.items()}, cache,
-                     reserve_inference=reserve, poppler=Path(os.environ.get('SCIENCEPDF_PDFTOPPM') or shutil.which('pdftoppm') or LOCAL_POPPLER))
+                     reserve_inference=reserve, poppler=paths.poppler_binary())
         def call(source=None, page=None, region=None, mode='read', span=None):
             if mode == 'status':
                 status = ocr.status()
