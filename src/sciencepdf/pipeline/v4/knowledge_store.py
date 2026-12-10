@@ -11,6 +11,10 @@ Verifikationsklassen (nie stillschweigend aufgewertet):
                       eine unbelegte Clientbox ist kein Nachweis)
   unverified          nicht/teilweise freigegeben, zurueckgezogen oder zurueckgestellt
   blocked             Konflikt, Integritaetsproblem oder nicht darstellbare Gruppe
+
+Zusaetzlich berechnet :func:`classify` auf Wunsch ``auto_consistent`` (deterministische
+Triage ohne menschliche Pruefung). Diese Klasse ist kein Nachweis, hat keinen
+Vorrang vor ``approved``/``blocked`` und wird noch nicht persistiert.
 """
 from __future__ import annotations
 
@@ -67,7 +71,20 @@ def region_attested(src: dict) -> bool:
             and src.get('region_attested') is True)
 
 
-def classify(group: dict, warnings: set) -> str:
+def classify(group: dict, warnings: set, *, triage_decision: str | None = None) -> str:
+    """Verifikationsklasse einer Gruppe - menschlicher Zustand hat immer Vorrang.
+
+    ``triage_decision='auto_pass'`` fuehrt zu ``auto_consistent``: die Einheit
+    wurde deterministisch als unauffaellig eingestuft, aber **nicht** geprueft.
+    Die Klasse loest deshalb nie ``verified_region``/``verified_no_region`` ab,
+    ueberschreibt kein ``approved`` und umgeht keinen Konflikt.
+
+    ``auto_consistent`` wird von :func:`collect` (noch) nicht persistiert: die
+    Spalte ``units.verification_class`` hat einen CHECK auf die vier
+    Bestandsklassen. Eine Persistenz braucht eine Schema-Migration, nicht nur
+    eine neue Konstante - bis dahin bleibt ``classify(..., triage_decision=None)``
+    exakt das bisherige Verhalten.
+    """
     if group.get('conflict') or group['id'] in warnings:
         return 'blocked'
     if group.get('state') == 'approved':
@@ -75,6 +92,8 @@ def classify(group: dict, warnings: set) -> str:
         if region_attested(src):
             return 'verified_region'
         return 'verified_no_region'
+    if triage_decision == 'auto_pass':
+        return 'auto_consistent'
     return 'unverified'
 
 
