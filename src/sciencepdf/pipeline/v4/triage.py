@@ -22,6 +22,17 @@ Treffer reine Format-Differenzen (``10°`` vs. ``$10^\\circ$``, Zeilenumbruch).
 Er wird als informatives Metadatum mitgefuehrt (:func:`informational_notes`),
 nicht als Unsicherheit gezaehlt.
 
+Profile
+-------
+``profile='native'`` ist der Bestand: nur native Seiten koennen ``auto_pass``
+erreichen. ``profile='scan'`` ist ein **Opt-in fuer reine Scan-PDFs**: dort ist
+eine Seite zulaessig, die ausschliesslich aus Tesseract-Zeilen besteht, wenn sie
+OCR-Text geliefert hat und keine Geometrie-Warnung (``low_ocr_confidence``) traegt.
+Das pauschale Seiten-Banner ``uncertainty`` blockiert im Scan-Profil nicht - es
+steht auf jeder Scan-Seite und traegt keinen Befund; blockiert wird nur ein
+spezifischer Defekt-Hinweis (:data:`SCAN_BLOCKING_HINT_TYPES`). Beide Profile
+bleiben reine Routing-Entscheidungen: sie erzeugen keine Freigabe.
+
 Einheitenvertrag
 ----------------
 ``page_meta`` (Seitenebene)::
@@ -33,6 +44,8 @@ Einheitenvertrag
       'unit_warnings': 0,           # grobe Seitenstrafe, optional
       'record_ok': True,            # record.json success is not False
       'finish': 'stop' | 'length' | None,
+      'ocr_lines': 7,               # geometry-Eintraege kind='text' mit tesseract
+      'geo_warnings': ['low_ocr_confidence'],    # eindeutige Warnungen, sortiert
     }
 
 ``unit`` (Einheitenebene)::
@@ -53,7 +66,15 @@ import sys
 from pathlib import Path
 
 BLOCKING_HINT_TYPES = ('uncertainty', 'equation_tag_missing')
+PROFILES = ('native', 'scan')
+# Scan-Profil: nur ein spezifischer Defekt blockiert. ``uncertainty`` ist dort das
+# pauschale Seiten-Banner ("Draft ist knapp/unvollstaendig"), das praktisch jede
+# Scan-Seite traegt - es wird informativ ausgewiesen, nicht als Befund gezaehlt.
+SCAN_BLOCKING_HINT_TYPES = ('equation_tag_missing', 'formula_incomplete',
+                            'scan_table_missing', 'draft_repeat', 'derivation_layout')
 INFORMATIONAL_HINT_TYPES = ('native_anchor_missing',)
+# Zusaetzlich im Scan-Profil informativ (blockiert dort nicht).
+SCAN_INFORMATIONAL_HINT_TYPES = ('uncertainty',)
 TEXT_KINDS = ('paragraph', 'heading', 'list_item')
 MATH_KINDS = ('display_math',)
 TABLE_KINDS = ('table', 'table_row', 'table_cell')
@@ -136,16 +157,42 @@ def latex_defects(text: str) -> list[str]:
     return defects
 
 
-def evaluate_unit(page_meta: dict, unit: dict) -> tuple[str, list[str]]:
+def _check_profile(profile: str) -> str:
+    """Validiert den Profilnamen frueh (ein Tippfehler darf nicht still durchlaufen)."""
+    if profile not in PROFILES:
+        raise ValueError('unbekanntes Triage-Profil: %r (erlaubt: %s)'
+                         % (profile, ', '.join(PROFILES)))
+    return profile
+
+
+def evaluate_unit(page_meta: dict, unit: dict, *,
+                  profile: str = 'native') -> tuple[str, list[str]]:
     """Bewertet eine Einheit: ``('auto_pass', [])`` oder ``('review_required', gruende)``.
 
     Alle Regeln sind Ausschlussregeln; der erste zutreffende Grund wird nicht
     abgekuerzt, damit die Queue den vollstaendigen Befund zeigt.
+
+    ``profile='native'`` ist das bisherige Verhalten (nur native Seiten passieren).
+    ``profile='scan'`` laesst zusaetzlich reine Tesseract-Seiten zu, verlangt dort
+    aber OCR-Zeilen und eine Geometrie ohne ``low_ocr_confidence``; blockiert wird
+    nur ein spezifischer Defekt-Hinweis, nicht das pauschale ``uncertainty``.
     """
+    _check_profile(profile)
+    scan = profile == 'scan'
     reasons = []
 
     ptype = str(page_meta.get('ptype') or '').strip().lower()
-    if ptype != 'nativ':
+    if scan:
+        if ptype not in ('nativ', 'scan'):
+            reasons.append('seitentyp=%s' % (ptype or 'unbekannt'))
+        elif ptype == 'scan':
+            # Scan-Seite ohne OCR-Zeilen: es gibt keinen Text, der geprueft werden
+            # koennte - und eine niedrige Tesseract-Konfidenz ist ein Befund.
+            if (page_meta.get('ocr_lines') or 0) <= 0:
+                reasons.append('ocr_zeilen_fehlen')
+            if 'low_ocr_confidence' in tuple(page_meta.get('geo_warnings') or ()):
+                reasons.append('low_ocr_confidence')
+    elif ptype != 'nativ':
         reasons.append('seitentyp=%s' % (ptype or 'unbekannt'))
 
     if page_meta.get('record_ok') is False:
@@ -154,8 +201,9 @@ def evaluate_unit(page_meta: dict, unit: dict) -> tuple[str, list[str]]:
     if finish is not None and finish != 'stop':
         reasons.append('finish=%s' % finish)
 
+    hint_types = SCAN_BLOCKING_HINT_TYPES if scan else BLOCKING_HINT_TYPES
     hints = page_meta.get('hints') or ()
-    blocking = [t for t in dict.fromkeys(hints) if t in BLOCKING_HINT_TYPES]
+    blocking = [t for t in dict.fromkeys(hints) if t in hint_types]
     if blocking:
         reasons.append('hint=' + ','.join(blocking))
 
@@ -179,10 +227,15 @@ def evaluate_unit(page_meta: dict, unit: dict) -> tuple[str, list[str]]:
     return ('review_required', reasons) if reasons else ('auto_pass', [])
 
 
-def informational_notes(page_meta: dict) -> list[str]:
-    """Nicht blockierende Hint-Typen der Seite (nur zur Anzeige/Protokollierung)."""
+def informational_notes(page_meta: dict, *, profile: str = 'native') -> list[str]:
+    """Nicht blockierende Hint-Typen der Seite (nur zur Anzeige/Protokollierung).
+
+    Im Scan-Profil ist zusaetzlich ``uncertainty`` informativ: das Seiten-Banner
+    steht auf jeder Scan-Seite und belegt keinen Defekt.
+    """
+    allowed = INFORMATIONAL_HINT_TYPES + (SCAN_INFORMATIONAL_HINT_TYPES if profile == 'scan' else ())
     hints = page_meta.get('hints') or ()
-    return [t for t in dict.fromkeys(hints) if t in INFORMATIONAL_HINT_TYPES]
+    return [t for t in dict.fromkeys(hints) if t in allowed]
 
 
 # --------------------------------------------------------------------- Run lesen
@@ -203,9 +256,21 @@ def page_meta_from_disk(page_dir: Path) -> dict:
 
     # Nur echte Textzeilen zaehlen: `pdfplumber:image-object` ist eine Bildregion
     # und belegt keinen nativen Text.
-    text_lines = [g for g in control.get('geometry') or [] if g.get('kind') == 'text']
+    geometry = control.get('geometry') or []
+    text_lines = [g for g in geometry if g.get('kind') == 'text']
     native_lines = sum(1 for g in text_lines if 'pdfplumber' in (g.get('method') or ''))
     ocr_lines = sum(1 for g in text_lines if 'tesseract' in (g.get('method') or ''))
+
+    # Geometrie-Warnungen (z. B. `low_ocr_confidence` aus der Tesseract-Zeile)
+    # sammeln: nur eindeutige, nichtleere Strings, sortiert.
+    geo_warnings = set()
+    for g in geometry:
+        warnings = g.get('warnings')
+        if isinstance(warnings, str):
+            warnings = [warnings]
+        for w in warnings or ():
+            if isinstance(w, str) and w:
+                geo_warnings.add(w)
 
     text_len = len(re.sub(r'\s+', '', md))
     if text_len < 40:
@@ -218,7 +283,8 @@ def page_meta_from_disk(page_dir: Path) -> dict:
     hints = [h.get('type') for h in control.get('hints') or [] if h.get('type')]
     return dict(page=page_dir.name, ptype=ptype, hints=hints,
                 unit_warnings=0, record_ok=record.get('success'),
-                finish=record.get('finish'), text_len=text_len)
+                finish=record.get('finish'), text_len=text_len,
+                ocr_lines=ocr_lines, geo_warnings=sorted(geo_warnings))
 
 
 def _unit_text(members: list) -> str:
@@ -269,8 +335,12 @@ def units_from_control(control: dict, page_id: str) -> list[dict]:
     return units
 
 
-def triage_run(run_dir: Path) -> dict:
-    """Bewertet einen Run rein lesend; liefert Zaehler und die Queue."""
+def triage_run(run_dir: Path, *, profile: str = 'native') -> dict:
+    """Bewertet einen Run rein lesend; liefert Zaehler und die Queue.
+
+    ``profile='scan'`` wertet reine Tesseract-Runs aus; der Run wird nur gelesen.
+    """
+    _check_profile(profile)
     run_dir = Path(run_dir)
     pages = sorted(d for d in run_dir.iterdir() if d.is_dir() and d.name.startswith('p'))
     counts = dict(pages=len(pages), units=0, containers=0, auto_pass=0,
@@ -285,7 +355,7 @@ def triage_run(run_dir: Path) -> dict:
                               reasons=['control_fehlt'], text=''))
             continue
         meta = page_meta_from_disk(page_dir)
-        for hint in informational_notes(meta):
+        for hint in informational_notes(meta, profile=profile):
             informational[hint] = informational.get(hint, 0) + 1
         flagged = 0
         for unit in units_from_control(control, page_dir.name):
@@ -293,7 +363,7 @@ def triage_run(run_dir: Path) -> dict:
                 counts['containers'] += 1
                 continue
             counts['units'] += 1
-            decision, reasons = evaluate_unit(meta, unit)
+            decision, reasons = evaluate_unit(meta, unit, profile=profile)
             counts[decision] += 1
             if decision != 'auto_pass':
                 flagged += 1
@@ -302,7 +372,7 @@ def triage_run(run_dir: Path) -> dict:
                                   text=re.sub(r'\s+', ' ', unit['text']).strip()[:200]))
         counts['pages_clean'] += int(flagged == 0)
     counts['queue'] = len(queue)
-    return dict(counts=counts, queue=queue, informational=informational)
+    return dict(profile=profile, counts=counts, queue=queue, informational=informational)
 
 
 def _pct(part: int, total: int) -> float:
@@ -313,6 +383,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description='Deterministische Einheiten-Triage fuer einen v4-Run (nur lesend).')
     parser.add_argument('run_dir', type=Path, help='Run-Verzeichnis mit p000001..pNNNNNN')
+    parser.add_argument('--profile', choices=PROFILES, default='native',
+                        help='native = Bestand (nur native Seiten), '
+                             'scan = reine Scan-PDFs (Tesseract-Geometrie)')
     parser.add_argument('--json', dest='json_path', type=Path,
                         help='Unsicherheits-Queue als JSON schreiben (nur review_required)')
     args = parser.parse_args(argv)
@@ -320,10 +393,11 @@ def main(argv=None) -> int:
     if not args.run_dir.is_dir():
         print('kein Run-Verzeichnis: %s' % args.run_dir, file=sys.stderr)
         return 2
-    result = triage_run(args.run_dir)
+    result = triage_run(args.run_dir, profile=args.profile)
     counts = result['counts']
     total = counts['units']
 
+    print('Profil: %s' % result['profile'])
     print('Seiten: %d (ohne Queue-Eintrag: %d)' % (counts['pages'], counts['pages_clean']))
     if counts['pages_unreadable']:
         print('Seiten ohne control/result.json: %d' % counts['pages_unreadable'])
@@ -339,7 +413,8 @@ def main(argv=None) -> int:
     if args.json_path:
         args.json_path.parent.mkdir(parents=True, exist_ok=True)
         args.json_path.write_text(json.dumps(dict(
-            run=str(args.run_dir), counts=counts, queue=result['queue']),
+            run=str(args.run_dir), profile=result['profile'], counts=counts,
+            queue=result['queue']),
             ensure_ascii=False, indent=1), encoding='utf-8')
         print('Queue: %d Eintraege -> %s' % (len(result['queue']), args.json_path))
     else:

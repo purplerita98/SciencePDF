@@ -10,6 +10,8 @@ from sciencepdf.pipeline.v4.knowledge_store import CLASSES, classify
 from sciencepdf.pipeline.v4.triage import (
     BLOCKING_HINT_TYPES,
     INFORMATIONAL_HINT_TYPES,
+    PROFILES,
+    SCAN_BLOCKING_HINT_TYPES,
     TEXT_KINDS,
     evaluate_unit,
     informational_notes,
@@ -17,6 +19,9 @@ from sciencepdf.pipeline.v4.triage import (
 )
 
 NATIVE = dict(ptype='nativ', hints=[], unit_warnings=0, record_ok=True, finish='stop')
+# Saubere Scan-Einheit: Tesseract-Zeilen vorhanden, keine Geometrie-Warnung, nur das
+# pauschale Seiten-Banner `uncertainty`.
+SCAN = dict(NATIVE, ptype='scan', hints=['uncertainty'], ocr_lines=10, geo_warnings=[])
 
 
 def paragraph(text='Ein sauberer Satz ohne Formel.', **extra):
@@ -163,6 +168,90 @@ class EvaluateUnitTest(unittest.TestCase):
             with self.subTest(kind=kind):
                 unit = dict(unit='d0009', kind=kind, kinds=[kind], text='Inhalt.')
                 self.assertEqual('auto_pass', evaluate_unit(NATIVE, unit)[0])
+
+
+class ScanProfileTest(unittest.TestCase):
+    """Opt-in ``profile='scan'``: reine Scan-Seiten, aber nur ohne belegten Defekt."""
+
+    def test_profiles_are_native_and_scan(self):
+        self.assertEqual(('native', 'scan'), PROFILES)
+        self.assertNotIn('uncertainty', SCAN_BLOCKING_HINT_TYPES)
+        self.assertEqual('native', 'native')  # Default bleibt der Bestand
+        self.assertEqual(evaluate_unit(SCAN, paragraph()),
+                         evaluate_unit(SCAN, paragraph(), profile='native'))
+
+    def test_unknown_profile_is_rejected(self):
+        for profile in ('', 'Scan', 'ocr'):
+            with self.subTest(profile=profile):
+                with self.assertRaises(ValueError):
+                    evaluate_unit(SCAN, paragraph(), profile=profile)
+
+    def test_native_profile_still_blocks_scan_page(self):
+        decision, reasons = evaluate_unit(SCAN, paragraph(), profile='native')
+        self.assertEqual('review_required', decision)
+        self.assertIn('seitentyp=scan', reasons)
+        self.assertEqual([], informational_notes(SCAN, profile='native'))
+
+    def test_clean_scan_unit_passes_and_uncertainty_is_informational(self):
+        decision, reasons = evaluate_unit(SCAN, paragraph(), profile='scan')
+        self.assertEqual('auto_pass', decision)
+        self.assertEqual([], reasons)
+        self.assertEqual(['uncertainty'], informational_notes(SCAN, profile='scan'))
+
+    def test_scan_profile_also_accepts_native_pages(self):
+        decision, reasons = evaluate_unit(NATIVE, paragraph(), profile='scan')
+        self.assertEqual('auto_pass', decision)
+        self.assertEqual([], reasons)
+
+    def test_scan_page_without_ocr_lines_blocks(self):
+        decision, reasons = evaluate_unit(dict(SCAN, ocr_lines=0), paragraph(), profile='scan')
+        self.assertEqual('review_required', decision)
+        self.assertIn('ocr_zeilen_fehlen', reasons)
+
+    def test_low_ocr_confidence_blocks(self):
+        page = dict(SCAN, geo_warnings=['low_ocr_confidence'])
+        decision, reasons = evaluate_unit(page, paragraph(), profile='scan')
+        self.assertEqual('review_required', decision)
+        self.assertIn('low_ocr_confidence', reasons)
+
+    def test_empty_page_blocks_in_scan_profile(self):
+        decision, reasons = evaluate_unit(dict(SCAN, ptype='leer'), paragraph(), profile='scan')
+        self.assertEqual('review_required', decision)
+        self.assertIn('seitentyp=leer', reasons)
+
+    def test_scan_blocking_hints_block(self):
+        for hint in SCAN_BLOCKING_HINT_TYPES:
+            with self.subTest(hint=hint):
+                decision, reasons = evaluate_unit(dict(SCAN, hints=['uncertainty', hint]),
+                                                  paragraph(), profile='scan')
+                self.assertEqual('review_required', decision)
+                self.assertIn('hint=' + hint, reasons)
+
+    def test_table_and_broken_latex_still_block(self):
+        table = dict(unit='d0003', kind='table', kinds=['table', 'table_row'],
+                     text='| a | b |')
+        decision, reasons = evaluate_unit(SCAN, table, profile='scan')
+        self.assertEqual('review_required', decision)
+        self.assertIn('tabelle', reasons)
+
+        decision, reasons = evaluate_unit(SCAN, display_math('$$\\frac{a}{b$$'), profile='scan')
+        self.assertEqual('review_required', decision)
+        self.assertTrue(any(r.startswith('latex: ') for r in reasons), reasons)
+
+    def test_scan_profile_keeps_record_warning_and_kind_rules(self):
+        cases = [
+            (dict(SCAN, record_ok=False), paragraph(), 'draft_fehlgeschlagen'),
+            (dict(SCAN, finish='length'), paragraph(), 'finish=length'),
+            (SCAN, paragraph(warning=True), 'unit_warnung'),
+            (dict(SCAN, unit_warnings=1), paragraph(), 'unit_warnung'),
+            (SCAN, paragraph('   '), 'leerer_text'),
+            (SCAN, dict(unit='d0004', kind='page', kinds=['page'], text=''), 'kind=page'),
+        ]
+        for page, unit, expected in cases:
+            with self.subTest(reason=expected):
+                decision, reasons = evaluate_unit(page, unit, profile='scan')
+                self.assertEqual('review_required', decision)
+                self.assertIn(expected, reasons)
 
 
 class ClassifyTest(unittest.TestCase):
