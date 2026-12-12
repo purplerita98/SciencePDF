@@ -60,7 +60,7 @@ async function openPageReview(entry,page,focus,{afterWrite=false}={}){
  $('pr-image').hidden=true;$('pr-image').removeAttribute('src');
  note('pr-status','Seitenreview lädt. Freigabe bis zur aktuellen Anzeige gesperrt.');paintRegion();
  let pageData;
- try{pageData=await api('/api/page-review?'+new URLSearchParams({run:runId,page}));}
+ try{pageData=await api('/api/page-review?'+new URLSearchParams({run:runId,page,triage_profile:prTriageProfile}));}
  catch(e){if(my!==prSeq||runId!==run)return;throw e;}
  if(my!==prSeq||runId!==run)return;
  if(pageData.page!==page)throw Error('Falsche Seite geliefert. Freigabe gesperrt.');
@@ -85,6 +85,8 @@ async function openPageReview(entry,page,focus,{afterWrite=false}={}){
  }
  if($('page').querySelector(`option[value="${page}"]`)){$('page').value=page;fillNodes()}
  buildPage();if(focus)activate(focus);else $('page-review').scrollIntoView({block:'start'});
+ // Queue-Uebersicht je Seite (Sprungziele) nachladen; ein Fehler blockiert das Review nicht.
+ void prLoadTriageOverview();
 }
 function activate(id){
  if(prActive!==id)prClearLayout();
@@ -383,6 +385,91 @@ function paintRegion(drag=null){
  }
  $('pr-batch').disabled=!prReady||!prSelected.size||prBusy;$('pr-batch').textContent='Auswahl persönlich freigeben ('+prSelected.size+')';
 }
+// Triage: der Server stuft jede Einheit als auto_pass/review_required ein. Die Anzeige ordnet
+// damit nur die Prüfreihenfolge; sie erteilt keine Freigabe und behauptet keinen Reviewzustand.
+let prTriageProfile='native', prTriageQueueOnly=false, prTriageOverview=null, prTriageKey='';
+function prTriageReasons(u){
+ const out=[];
+ for(const reason of u?.triage_reasons||[]){
+  if(typeof reason!=='string'||!reason)continue;
+  // `hint=a,b` wird zu je einem Badge; alle anderen Gründe stehen wie geliefert.
+  if(reason.startsWith('hint=')){for(const name of reason.slice(5).split(','))if(name.trim())out.push(name.trim())}
+  else out.push(reason.length>44?reason.slice(0,43)+'…':reason);
+ }
+ return out;
+}
+function prTriageBadges(u){
+ const reasons=prTriageReasons(u),wrap=el('p',undefined,'pr-triage');
+ wrap.setAttribute('aria-label','Triage-Gründe: '+(reasons.join(', ')||'keine'));
+ wrap.title='Triage-Befund des Servers · keine Freigabe, keine Wertung des Inhalts.';
+ for(const name of reasons.slice(0,5)){
+  const badge=el('span',name,'pr-triage-badge');
+  badge.dataset.defect=/^(?:seitentyp=|finish=|ocr_zeilen_fehlen|low_ocr_confidence)/.test(name)?'page':'unit';
+  wrap.append(badge);
+ }
+ return wrap;
+}
+function prTriageCounts(){
+ const units=pr?.units||[];
+ return {auto_pass:units.filter(u=>u.triage_decision==='auto_pass').length,
+         review_required:units.filter(u=>u.triage_decision==='review_required').length};
+}
+function prTriageStatus(){
+ const counts=prTriageCounts(),informational=(pr?.triage?.informational||[]).join(', ');
+ const detail=informational?' · informativ: '+informational:'';
+ const scope=prTriageQueueOnly?' · Ansicht: nur Queue':'';
+ $('pr-triage-status').textContent=counts.review_required
+  ?'Triage ('+prTriageProfile+'): '+counts.review_required+' in der Queue, '+counts.auto_pass+' auto_pass'+detail+scope
+  :'Triage ('+prTriageProfile+'): 0 Queue-Einträge · Seite unauffällig'+detail+scope;
+}
+async function prLoadTriageOverview(){
+ if(!pr||!pr.run)return;
+ const key=pr.run+'|'+prTriageProfile,runId=pr.run;
+ if(prTriageKey===key&&prTriageOverview)return;
+ try{
+  const data=await api('/api/triage?'+new URLSearchParams({run:runId,profile:prTriageProfile}));
+  if(!pr||pr.run!==runId||data.profile!==prTriageProfile)return;
+  prTriageOverview=data;prTriageKey=key;
+ }catch(e){
+  // Kein Sprungziel ohne Übersicht: der Hinweis bleibt sichtbar, das Review läuft weiter.
+  prTriageOverview=null;prTriageKey='';
+  $('pr-triage-status').textContent='Triage-Übersicht für Sprungziele nicht verfügbar: '+(e.message||String(e));
+ }
+}
+function prNextQueuePage(){
+ const open=(prTriageOverview?.pages||[]).filter(row=>row.review_required>0);
+ if(!open.length)return null;
+ const index=open.findIndex(row=>row.page===pr?.page);
+ return (index>=0?open[(index+1)%open.length]:open[0]).page;
+}
+function prApplyTriage(){
+ // Der Queue-Modus blendet nur `auto_pass` aus; Zustand und Freigabe bleiben Sache des Servers.
+ const rows=[...$('pr-units').children].map(card=>[card,pr.units.find(u=>u.id===card.dataset.id)]);
+ for(const [card,unit] of rows)card.hidden=prTriageQueueOnly&&unit?.triage_decision==='auto_pass';
+ if(rows.some(([card])=>card.dataset.id===prActive&&card.hidden))prActive=rows.find(([card])=>!card.hidden)?.[0].dataset.id||null;
+ prTriageStatus();
+}
+$('pr-triage-queue').onchange=()=>{
+ prTriageQueueOnly=$('pr-triage-queue').checked;
+ if(pr)prApplyTriage();
+};
+$('pr-triage-profile').onchange=()=>{
+ const value=$('pr-triage-profile').value;
+ if(value===prTriageProfile){$('pr-triage-profile').value=prTriageProfile;return}
+ const keep=()=>{$('pr-triage-profile').value=prTriageProfile};
+ if(prEdit&&!confirm('Ungespeicherte Bearbeitung verwerfen?')){keep();return}
+ if(prBoxes.size&&!confirm('Manuelle Bereichsentwürfe werden verworfen. Triage-Profil wechseln?')){keep();return}
+ prTriageProfile=value;prTriageOverview=null;prTriageKey='';
+ if(pr&&pr.entry&&!prBusy&&!entryLoading)void openPageReview(pr.entry,pr.page,prActive||undefined,{afterWrite:true})
+   .catch(e=>note('pr-status','Triage-Profil nicht geladen: '+(e.message||String(e)),true));
+ else if(pr)buildPage();
+};
+$('pr-triage-next').onclick=()=>{
+ const target=prNextQueuePage();
+ if(!target){$('pr-triage-status').textContent='Keine Seite mit offenen Triage-Einträgen in dieser Arbeitskopie.';return}
+ if(!pr||target===pr.page){$('pr-status').textContent='Keine weitere Seite mit offenen Triage-Einträgen.';return}
+ prGo(target);
+};
 function buildPage(){
  const ok=pr.units.filter(u=>u.state==='approved').length;
  const book=currentLibrary?.books.find(b=>b.entries.some(e=>e.run_id===pr.run)), latest=book?.entries.find(e=>e.run_id===pr.run);
@@ -405,6 +492,8 @@ function buildPage(){
   const state=el('span',REVIEW_TEXT[u.state]||u.state,'pr-state');
   state.dataset.review=u.state;state.title=REVIEW_TEXT[u.state]?REVIEW_TEXT[u.state]+' (Serverzustand '+u.state+')':'Serverzustand '+u.state;
   card.append(title,state);
+  // Grund-Badges nur für Einheiten, die die Triage zur Prüfung stellt.
+  if(u.triage_decision==='review_required')card.append(prTriageBadges(u));
   if(u.section)card.append(el('p','Abschnitt: '+u.section,'small'));
   if(u.toc_target)card.append(el('p','Gedruckte Zielseite: '+u.toc_target,'small'));
   // Hierarchie nur als Text, nicht als Farbe: Aufgabe/Teilaufgabe/Listeneintrag bleiben so erkennbar.
@@ -443,7 +532,8 @@ function buildPage(){
   }));
   const feedback=el('p','','pr-feedback small');feedback.setAttribute('role','status');
   card.append(row,feedback);return card;
- }));if(prActive)activate(prActive);else paintRegion();
+ }));prApplyTriage();
+ if(prActive)activate(prActive);else paintRegion();
 }
 function prEditStatus(pane,text,error=false){const p=pane?.querySelector('.pr-edit-status');if(!p)return;p.textContent=text||'';p.classList.toggle('error',!!text&&error)}
 function editorPanel(card,u,operation,part=null){
