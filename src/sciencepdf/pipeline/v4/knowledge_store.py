@@ -25,7 +25,7 @@ import sqlite3
 import sys
 from pathlib import Path
 from .regions import bbox_ok
-from .triage import evaluate_unit, page_meta_from_disk, unit_from_nodes
+from .triage import PROFILES, evaluate_unit, page_meta_from_disk, unit_from_nodes
 
 LEGACY_SCHEMA = 'verified-knowledge-1'
 # v3 bleibt: die zusaetzliche Klasse ist additiv, und knowledge_pilot akzeptiert nur
@@ -110,13 +110,17 @@ def extract_formulas(text: str) -> list:
     return [f for f in (norm_formula(x) for x in out) if f]
 
 
-def collect(run_dir, *, apply_triage: bool = False) -> dict:
+def collect(run_dir, *, apply_triage: bool = False, triage_profile: str = 'native') -> dict:
     """Liest den Run read-only und liefert ein vollstaendiges Pack samt Integritaetspruefungen.
 
     ``apply_triage=True`` ist ein Opt-in: zusaetzlich zur menschlichen Freigabe wird je
     Einheit die deterministische Triage befragt (``pipeline.v4.triage``). Sie kann nur
     ``unverified`` zu ``auto_consistent`` machen - ``blocked`` und jede Freigabe behalten
     Vorrang, und ``verified_region`` braucht weiterhin einen attestierten Regionsbeleg.
+
+    ``triage_profile`` waehlt die Triage-Regeln (``native`` = Bestand, ``scan`` = reine
+    Scan-PDFs). Es aendert nur das Routing der Triage und keine der Grenzen oben; ohne
+    ``apply_triage=True`` ist es wirkungslos.
     """
     from .review_engine import ReviewEngine  # lokaler Import: Backend bleibt unveraendert
 
@@ -245,7 +249,7 @@ def collect(run_dir, *, apply_triage: bool = False) -> dict:
                 members_for_triage = [by_id[m] for m in group['members'] if m in by_id]
                 triage_decision, _reasons = evaluate_unit(triage_meta, unit_from_nodes(
                     group['id'], group['kind'], members_for_triage,
-                    warning=group['id'] in warnings))
+                    warning=group['id'] in warnings), profile=triage_profile)
             klass = classify(group, warnings, triage_decision=triage_decision)
             bbox = None
             src = group.get('source') or {}
@@ -642,8 +646,10 @@ def import_pack(pack, db_path, force=False) -> dict:
         conn.close()
 
 
-def import_run(run_dir, db_path=DEFAULT_DB, force=False, *, apply_triage=False) -> dict:
-    return import_pack(collect(run_dir, apply_triage=apply_triage), db_path, force=force)
+def import_run(run_dir, db_path=DEFAULT_DB, force=False, *, apply_triage=False,
+               triage_profile='native') -> dict:
+    return import_pack(collect(run_dir, apply_triage=apply_triage,
+                               triage_profile=triage_profile), db_path, force=force)
 
 
 # ---------------------------------------------------------------- Abfragen
@@ -733,9 +739,10 @@ def summary(conn) -> dict:
                            'auto_consistent ist deterministisch unauffaellig, aber ungeprueft.')
 
 
-def verify(conn, run_dir, *, apply_triage: bool = False) -> dict:
+def verify(conn, run_dir, *, apply_triage: bool = False,
+           triage_profile: str = 'native') -> dict:
     """Prueft die DB gegen den aktuellen Run, ohne zu schreiben."""
-    pack = collect(run_dir, apply_triage=apply_triage)
+    pack = collect(run_dir, apply_triage=apply_triage, triage_profile=triage_profile)
     stored = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM meta')}
     problems = []
     if pack['errors']:
@@ -764,6 +771,8 @@ def main(argv=None) -> int:
     i.add_argument('--force', action='store_true')
     i.add_argument('--triage', action='store_true',
                    help='deterministische Triage anwenden (auto_consistent statt unverified)')
+    i.add_argument('--triage-profile', choices=PROFILES, default='native',
+                   help='Triage-Regeln: native (Bestand) oder scan (reine Scan-PDFs)')
 
     s = sp('search', help='Volltextsuche (FTS5, Phrasensuche)')
     s.add_argument('query')
@@ -789,10 +798,13 @@ def main(argv=None) -> int:
     v.add_argument('--run', required=True)
     v.add_argument('--triage', action='store_true',
                    help='Triage wie beim Import beruecksichtigen (auto_consistent)')
+    v.add_argument('--triage-profile', choices=PROFILES, default='native',
+                   help='Triage-Regeln wie beim Import: native (Bestand) oder scan')
 
     a = ap.parse_args(argv)
     if a.cmd == 'import':
-        res = import_run(a.run, a.db, force=a.force, apply_triage=a.triage)
+        res = import_run(a.run, a.db, force=a.force, apply_triage=a.triage,
+                         triage_profile=a.triage_profile)
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
     conn = connect(a.db, create=False)
@@ -825,7 +837,8 @@ def main(argv=None) -> int:
                                   "ORDER BY page_id,type"):
                 print('%s %-14s %s' % (r['page_id'], (r['unit_id'] or 'Seite').split('/')[-1], r['message']))
         elif a.cmd == 'verify':
-            res = verify(conn, a.run, apply_triage=a.triage)
+            res = verify(conn, a.run, apply_triage=a.triage,
+                         triage_profile=a.triage_profile)
             print(json.dumps(res, indent=2, ensure_ascii=False))
             return 0 if res['ok'] else 2
     finally:
