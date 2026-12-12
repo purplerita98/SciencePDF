@@ -6,6 +6,7 @@ from urllib.parse import urlsplit,parse_qs
 from . import q2e,knowledge_store,web
 from .book_library import Library
 from .page_review import ROLE_GROUPS, present as present_page
+from .triage import CONTAINER_KINDS, PROFILES, evaluate_unit, informational_notes, page_meta_from_disk, triage_run, unit_from_nodes
 from . import derivation, page_timing
 import traceback
 from .import_job import options
@@ -59,6 +60,52 @@ def safe_run(run_id):
  r=RUNS/valid_job_id(run_id)
  if r.is_symlink() or not r.is_dir() or not r.resolve().is_relative_to(RUNS.resolve()):raise ValueError('Arbeitskopie nicht gefunden')
  return r
+
+def triage_profile_param(query,key='triage_profile'):
+ # Query-Wert der Triage: nur bekannte Profile. Alles andere ist ein Clientfehler (400),
+ # kein Bestandsfehler - deshalb _BadRequest und nicht ValueError. Der Schluessel ist
+ # Parameter: die Seitenroute liest `triage_profile`, die Queue-Uebersicht `profile`.
+ value=(query.get(key) or ['native'])[0]
+ if value not in PROFILES:raise web._BadRequest('Unbekanntes Triage-Profil %r (erlaubt: %s)'%(value,', '.join(PROFILES)))
+ return value
+
+def _attach_triage(run_dir,page_id,payload,profile='native'):
+ """Ergaenzt die Seitenantwort um die Triage-Einstufung je Einheit (rein lesend).
+
+ `auto_pass` ist eine Routingeinstufung und **keine** Freigabe: `state`, `approved`,
+ Regionsbindung und Freigabehistorie einer Einheit bleiben unveraendert; die Triage
+ schreibt nichts und oeffnet keinen Waechterpfad (review_gate/notebook unberuehrt)."""
+ if profile not in PROFILES:raise ValueError('Unbekanntes Triage-Profil %r (erlaubt: %s)'%(profile,', '.join(PROFILES)))
+ meta=page_meta_from_disk(Path(run_dir)/page_id)
+ summary=dict(profile=profile,auto_pass=0,review_required=0,clean=False,
+              informational=informational_notes(meta,profile=profile))
+ auto_pass=review_required=0
+ for unit in payload.get('units') or []:
+  # Struktur-Container tragen keinen eigenen Inhalt; die Triage ueberspringt sie wie im CLI.
+  if type(unit) is not dict or unit.get('kind') in CONTAINER_KINDS:continue
+  decision,reasons=evaluate_unit(meta,unit_from_nodes(unit.get('id'),unit.get('kind'),
+                                                      [dict(kind=unit.get('kind'),text=unit.get('text'))]),profile=profile)
+  unit['triage_decision']=decision;unit['triage_reasons']=reasons
+  if decision=='auto_pass':auto_pass+=1
+  else:review_required+=1
+ summary.update(auto_pass=auto_pass,review_required=review_required,clean=review_required==0)
+ payload['triage']=summary
+ return payload
+
+def triage_overview(run,profile='native'):
+ """Triage je Seite fuer die Queue-Navigation: ein Lauf, rein lesend, ohne Schreibpfad."""
+ result=triage_run(Path(run),profile=profile);queued={}
+ for item in result['queue']:queued.setdefault(item['page'],[]).append(item['unit_id'])
+ rows=[]
+ for page in sorted(d.name for d in Path(run).iterdir() if d.is_dir() and d.name.startswith('p')):
+  open_units=queued.get(page,[])
+  rows.append(dict(page=page,review_required=len(open_units),clean=not open_units))
+ counts=result['counts']
+ return dict(run=Path(run).name,profile=profile,
+             counts=dict(pages=counts['pages'],units=counts['units'],auto_pass=counts['auto_pass'],
+                         review_required=counts['review_required'],clean_pages=counts['pages_clean'],
+                         pages_unreadable=counts['pages_unreadable']),
+             informational=result['informational'],pages=rows)
 
 def norm(s):
  s=unicodedata.normalize('NFC',str(s)).lower()
@@ -308,10 +355,14 @@ class Handler(BaseHTTPRequestHandler):
    elif u.path=='/api/page-review':
     e=a.q2g.engine(q['run'][0]);page=q['page'][0];pages=e.pages()
     if page not in pages:raise web._BadRequest('Seite nicht verfügbar')
+    profile=triage_profile_param(q)
     view,snap,control=e.knowledge_snapshot(page)
     source=source_artifact(e.path,page)
     status=web._object(web._read(e.path,page,'status.json'))
-    self.send(200,present_page(view,snap,control,pages,source,(status or {}).get('metrics')))
+    self.send(200,_attach_triage(e.path,page,present_page(view,snap,control,pages,source,(status or {}).get('metrics')),profile))
+   elif u.path=='/api/triage':
+    # Queue-Uebersicht je Seite (rein lesend): Sprungziele fuer die naechste Queue-Seite.
+    run=safe_run(q['run'][0]);self.send(200,triage_overview(run,triage_profile_param(q,'profile')))
    elif u.path=='/page-review.js':self.send(200,HTML.with_name('page-review.js').read_bytes(),'application/javascript; charset=utf-8')
    elif u.path=='/math-render.js':self.send(200,HTML.with_name('math-render.js').read_bytes(),'application/javascript; charset=utf-8')
    elif u.path=='/assets/mathjax-3.2.1.js':self.send(200,asset_path(u.path.rsplit('/',1)[1]).read_bytes(),'application/javascript; charset=utf-8')
