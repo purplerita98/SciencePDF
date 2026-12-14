@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SciencePDF</title><style>
-*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;color:#182237;background:#eff2f8}header{background:#16253d;color:#fff;padding:20px}h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:#c7d4e9}main{max-width:1450px;margin:auto;padding:16px}.panel{background:white;border:1px solid #d7e0eb;border-radius:9px;padding:16px;margin-bottom:14px}h2{font-size:19px;margin:0 0 10px}h3{font-size:15px}label{display:block;margin:8px 0 4px;font-weight:600}input,select,button{font:inherit;padding:8px;border:1px solid #b9c8da;border-radius:5px}input{width:100%}button{cursor:pointer;background:#e8f0ff;color:#142b52}button:hover{background:#cadfff}button:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.row>div{flex:1;min-width:180px}.small{font-size:12px;color:#526680}.warn{padding:10px;border-left:4px solid #c78300;background:#fff5db}
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;color:#182237;background:#eff2f8}header{background:#16253d;color:#fff;padding:20px}h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:#c7d4e9}.panel{background:white;border:1px solid #d7e0eb;border-radius:9px;padding:16px;margin-bottom:14px}h2{font-size:19px;margin:0 0 10px}h3{font-size:15px}label{display:block;margin:8px 0 4px;font-weight:600}input,select,button{font:inherit;padding:8px;border:1px solid #b9c8da;border-radius:5px}input{width:100%}button{cursor:pointer;background:#e8f0ff;color:#142b52}button:hover{background:#cadfff}button:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.row>div{flex:1;min-width:180px}.small{font-size:12px;color:#526680}.warn{padding:10px;border-left:4px solid #c78300;background:#fff5db}
 .pr-tier,.pr-proposed-parent{margin:.35rem 0;color:#c78300;font-weight:500}
 html[data-theme="dark"] .pr-tier,html[data-theme="dark"] .pr-proposed-parent{color:var(--q-warn-border)}.error{color:#a02020;white-space:pre-wrap}.ok{color:#17603a}.work{display:grid;grid-template-columns:minmax(300px,1fr) minmax(350px,1fr);gap:12px}.imgwrap{position:relative;line-height:0}.imgwrap img{width:100%;height:auto}.imgwrap svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.candidate{border:1px solid #e6ce96;background:#fffdf7;border-radius:6px;padding:9px;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f9;padding:10px;max-height:250px;overflow:auto;font-size:12px}table{border-collapse:collapse;margin:6px 0}td{border:1px solid #adbbcb;padding:5px;min-width:28px;text-align:center}details{margin:8px 0}a{color:#174eaa}#progress{white-space:pre-wrap} @media(max-width:800px){.work{grid-template-columns:1fr}}
 /* Q2F colour scheme: system, explicit light, or explicit dark. */
@@ -8,40 +8,20 @@ html[data-theme="dark"]{--q-bg:#111923;--q-panel:#1b2735;--q-fg:#e5edf5;--q-mute
 @media(prefers-color-scheme:dark){html:not([data-theme="light"]):not([data-theme="dark"]){--q-bg:#111923;--q-panel:#1b2735;--q-fg:#e5edf5;--q-muted:#b5c4d3;--q-border:#405369;--q-control:#26374a;--q-button:#304966;--q-button-fg:#f3f7ff;--q-hover:#41658a;--q-warn-bg:#46391c;--q-warn-border:#efbb50;--q-candidate:#332e21;--q-candidate-border:#a9874c;--q-pre:#15202d;--q-error:#ffadad;--q-ok:#95e3b6;--q-link:#a5c9ff;color-scheme:dark}}
 input::placeholder{color:var(--q-muted);opacity:.9}body{color:var(--q-fg);background:var(--q-bg)}.panel{background:var(--q-panel);border-color:var(--q-border)}input,select,button{color:var(--q-fg);background:var(--q-control);border-color:var(--q-border)}button{background:var(--q-button);color:var(--q-button-fg)}button:hover{background:var(--q-hover)}.small{color:var(--q-muted)}.warn{background:var(--q-warn-bg);border-color:var(--q-warn-border)}.candidate{background:var(--q-candidate);border-color:var(--q-candidate-border)}pre{background:var(--q-pre);color:var(--q-fg)}.error{color:var(--q-error)}.ok{color:var(--q-ok)}a{color:var(--q-link)}td{border-color:var(--q-border)}header .theme-control{display:flex;align-items:center;gap:8px;margin-top:10px;color:#fff}header .theme-control label{margin:0;font-size:13px}header .theme-control select{min-width:110px}header .app-version{margin:8px 0 0;font-size:12px;color:#c7d4e9}
 </style>
-<style>.library-head,.book-title,.book-entry,.page-choice{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.library-head,.book-title{justify-content:space-between}.book-card{border:1px solid var(--q-border);border-radius:.6rem;padding:.85rem 1rem;margin:.65rem 0}.book-title h3{margin:0;font-size:1.2rem;overflow-wrap:anywhere}.book-author{margin:.25rem 0 .55rem}.book-count{font-weight:600}.book-card details{margin:.35rem 0}.book-card summary,#import-panel>summary{cursor:pointer;font-weight:600}.book-entry,.page-choice{border-top:1px solid var(--q-border);padding:.45rem 0}.book-labels label{display:block}.book-labels input{max-width:35rem}.book-card select{max-width:100%}.book-id{overflow-wrap:anywhere}.book-actions{display:flex;gap:.35rem;flex-wrap:wrap}.book-entry>span{flex:1 1 25rem}[hidden]{display:none!important}#editor-row{margin:12px 0;border:1px solid var(--q-border)}#editor-row input{width:100%}#editor-image{width:100%;display:block}#editor-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#integrated-editor{--serif:'Cambria Math',Cambria,serif}.math{font-family:var(--serif);line-height:1.5}.math .mvar{font-style:italic}.math.bad{border:1px dashed #d2a100}.dmath{display:block;margin:6px 0;text-align:center;font-family:var(--serif);overflow-x:auto}.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .18em}.frac>span:first-child{border-bottom:1px solid currentColor;padding:0 .3em}.frac>span:last-child{padding:0 .3em}.sqrt{border-top:1px solid currentColor;padding:0 .15em}table.mtable{border-collapse:collapse}table.mtable td,table.mtable th{border:1px solid;padding:3px 12px}#editor-table textarea{width:6em;min-height:3em}.math[data-math-source=unrenderable],.dmath.unrenderable{border:1px dashed #b3261e;background:#fff4f2;font-family:inherit;text-align:left}.math[data-math-source=unrenderable] code,.dmath.unrenderable code{font-family:ui-monospace,monospace}.dmath mjx-container{max-width:100%;overflow-x:auto;overflow-y:hidden}[data-math-engine=mathjax]::after{content:"MathJax";font:600 .6rem/1 ui-monospace,monospace;letter-spacing:.02em;vertical-align:super;margin-left:.25em;padding:0 .18em;border:1px solid currentColor;border-radius:.2em;opacity:.8;white-space:nowrap}</style></head><body><header><h1>SciencePDF</h1><p>Lokaler Workflow: Import · Seitenreview · Knowledge</p><p id="app-version" class="app-version" hidden></p><div class="theme-control"><label for="theme">Darstellung</label><select id="theme" aria-label="Farbschema"><option value="auto">System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></div></header><main>
-<section class="panel" id="library-panel"><div class="library-head"><h2>Bibliothek</h2><button id="refresh">Aktualisieren</button></div><p id="library-status" role="status"></p><div id="books"></div></section>
-<section class="panel"><details id="import-panel"><summary>PDF importieren oder Review-Arbeitskopie übernehmen</summary><p class="small">Originaldateien bleiben unverändert. Es wird nur der vorhandene PepperOCR-Endpunkt 127.0.0.1:8085 verwendet; die Anwendung startet keinen Modellserver.</p><label for="pdf">Vollständiger PDF-Pfad</label><div class="row"><div><input id="pdf" placeholder="D:\Bücher\Dokument.pdf"></div><button id="browse">PDF auswählen …</button></div><div class="row"><div><label for="pages">Physische Seiten</label><input id="pages" value="23-24" placeholder="z.B. 23-24,27"></div><button id="import">Import starten</button></div><p id="importError" class="error"></p><details><summary>Bereits geprüfte Projekt-Arbeitskopie übernehmen</summary><p class="small">Erstellt eine neue Kopie samt bestehenden Reviewereignissen. Es werden keine Freigaben erfunden oder alte Journale verändert.</p><label for="existing">Pfad der geprüften Arbeitskopie</label><div class="row"><div><input id="existing" placeholder="D:\Open-Webui\scientific-pdf-pipeline\ui-work\…"></div><button id="adopt">Arbeitskopie übernehmen</button></div></details><details id="job-log" hidden><summary>Auftragsprotokoll</summary><pre id="progress"></pre></details></details></section>
-<section class="panel" id="page-review" hidden>
-<style>#page-review input[type=checkbox],#pr-dialog input[type=checkbox]{width:auto;margin:0 .35rem 0 0;vertical-align:middle}#page-review .pr-actions label{display:inline-flex;align-items:center}#page-review .pr-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}#pr-original{position:sticky;top:0;align-self:start;display:flex;flex-direction:column;max-height:calc(100dvh - .45rem)}#pr-picture{position:relative}#pr-image{width:100%;display:block}#pr-svg{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:crosshair}#pr-svg rect{fill:#eeaa0033;stroke:#bf6900;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none}.pr-card{padding:.7rem;border:1px solid var(--q-border);margin-bottom:.5rem;overflow-wrap:anywhere}.pr-card.active{border:2px solid #3c85b6}.pr-card textarea{width:100%;min-height:6em}.pr-content{white-space:pre-wrap;overflow:auto;cursor:pointer}.pr-actions{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}#pr-progress{margin:.6rem 0}#pr-manage{margin:.5rem 0} @media(max-width:760px){#page-review .pr-split{gap:.4rem}#page-review .pr-heading{margin:.2em 0;font-size:clamp(1rem,calc(1.42rem - (var(--pr-level,1) - 1)*.09rem),1.42rem)}#page-review .pr-card[data-family="outline"] .pr-content,#page-review .pr-card[data-family="entry"] .pr-content{padding-inline-start:clamp(0rem,calc((var(--pr-level,1) - 1)*.7rem),3.5rem)}#page-review .pr-card[data-family="margin"] .pr-content{font-size:.9em}#page-review .pr-card{padding:.35rem}}</style>
-<style>
-.pr-candidates{border-top:1px solid var(--q-border);margin:.65rem 0;padding-top:.45rem}
-.pr-candidates h4{margin:.2rem 0}.pr-candidate-options{display:grid;gap:.35rem;margin:.5rem 0;max-height:10rem;overflow:auto}
+<style>.library-head,.book-title,.book-entry,.page-choice{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.library-head,.book-title{justify-content:space-between}.book-card{border:1px solid var(--q-border);border-radius:.6rem;padding:.85rem 1rem;margin:.65rem 0}.book-title h3{margin:0;font-size:1.2rem;overflow-wrap:anywhere}.book-author{margin:.25rem 0 .55rem}.book-count{font-weight:600}.book-card details{margin:.35rem 0}.book-card summary,#import-panel>summary{cursor:pointer;font-weight:600}.book-entry,.page-choice{border-top:1px solid var(--q-border);padding:.45rem 0}.book-labels label{display:block}.book-labels input{max-width:35rem}.book-card select{max-width:100%}.book-id{overflow-wrap:anywhere}.book-actions{display:flex;gap:.35rem;flex-wrap:wrap}.book-entry>span{flex:1 1 25rem}[hidden]{display:none!important}#editor-row{margin:12px 0;border:1px solid var(--q-border)}#editor-row input{width:100%}#editor-image{width:100%;display:block}#editor-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#integrated-editor{--serif:'Cambria Math',Cambria,serif}.math{font-family:var(--serif);line-height:1.5}.math .mvar{font-style:italic}.math.bad{border:1px dashed #d2a100}.dmath{display:block;margin:6px 0;text-align:center;font-family:var(--serif);overflow-x:auto}.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .18em}.frac>span:first-child{border-bottom:1px solid currentColor;padding:0 .3em}.frac>span:last-child{padding:0 .3em}.sqrt{border-top:1px solid currentColor;padding:0 .15em}table.mtable{border-collapse:collapse}table.mtable td,table.mtable th{border:1px solid;padding:3px 12px}#editor-table textarea{width:6em;min-height:3em}.math[data-math-source=unrenderable],.dmath.unrenderable{border:1px dashed #b3261e;background:#fff4f2;font-family:inherit;text-align:left}.math[data-math-source=unrenderable] code,.dmath.unrenderable code{font-family:ui-monospace,monospace}.dmath mjx-container{max-width:100%;overflow-x:auto;overflow-y:hidden}[data-math-engine=mathjax]::after{content:"MathJax";font:600 .6rem/1 ui-monospace,monospace;letter-spacing:.02em;vertical-align:super;margin-left:.25em;padding:0 .18em;border:1px solid currentColor;border-radius:.2em;opacity:.8;white-space:nowrap}</style><style>#page-review input[type=checkbox],#pr-dialog input[type=checkbox]{width:auto;margin:0 .35rem 0 0;vertical-align:middle}#page-review .pr-actions label{display:inline-flex;align-items:center}#pr-picture{position:relative}#pr-image{width:100%;display:block}#pr-svg{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:crosshair}#pr-svg rect{fill:#eeaa0033;stroke:#bf6900;stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none}.pr-card{overflow-wrap:anywhere}.pr-card textarea{width:100%;min-height:6em}.pr-content{white-space:pre-wrap;overflow:auto;cursor:pointer}.pr-actions{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center} @media(max-width:760px){#page-review .pr-heading{margin:.2em 0;font-size:clamp(1rem,calc(1.42rem - (var(--pr-level,1) - 1)*.09rem),1.42rem)}#page-review .pr-card[data-family="outline"] .pr-content,#page-review .pr-card[data-family="entry"] .pr-content{padding-inline-start:clamp(0rem,calc((var(--pr-level,1) - 1)*.7rem),3.5rem)}#page-review .pr-card[data-family="margin"] .pr-content{font-size:.9em}}</style><style>
+.pr-candidate-options{display:grid;gap:.35rem;margin:.5rem 0;max-height:10rem;overflow:auto}
 .pr-candidate-option{display:flex;justify-content:space-between;gap:.4rem;flex-wrap:wrap;text-align:left}
-.pr-candidate-option[aria-pressed=true]{outline:2px solid #3c85b6;outline-offset:-2px;background:var(--q-hover)}
 .pr-candidate-content{overflow:auto}.pr-candidate-content pre{margin:.35rem 0;max-height:10em;overflow:auto}
-.pr-candidates canvas{background:white;margin:.55rem 0;border:1px solid var(--q-border)}
-</style>
-<style>
+</style><style>
 .math-stack,.math-inference{display:inline-grid;vertical-align:middle;text-align:center;gap:.08em;white-space:nowrap;padding:0 .14em}
 .math-inference{position:relative;grid-template-columns:auto auto;column-gap:.24em}
 .math-premises,.math-conclusion{grid-column:1}.math-conclusion{border-top:1px solid currentColor}
 .math-rule-label{grid-column:2;grid-row:2;transform:translateY(-.55em)}
 .pr-layout svg{display:block;margin:.4rem 0;max-width:100%;max-height:17rem}.pr-layout pre{white-space:pre-wrap}
-</style>
-<style>
-.pr-state{font-weight:650;margin-inline-start:.55rem;display:inline-block}
-.pr-state[data-review="approved"]{color:var(--q-ok)}
-.pr-state[data-review="proposed"]{color:var(--q-review-yellow,#765000);background:var(--q-warn-bg);padding-inline:.2em}
-.pr-state[data-review="confirmed"]{color:var(--q-review-yellow,#765000);background:var(--q-warn-bg);padding-inline:.2em;outline:1px dashed currentColor}
-.pr-state[data-review="revoked"],.pr-state[data-review="conflict"]{color:var(--q-error)}
-.pr-state[data-review="deferred"]{color:var(--q-muted,#555)}
-.pr-state[data-review="pending"]{color:var(--q-error)}
+</style><style>
 html[data-theme="dark"]{--q-review-yellow:#ffd166}
 @media(prefers-color-scheme:dark){html:not([data-theme="light"]):not([data-theme="dark"]){--q-review-yellow:#ffd166}}
-#pr-original>h3{margin:.35rem 0}#pr-original>h3,#pr-original>.pr-actions,#pr-source,#pr-messages,#pr-dialog-slot{flex:none}
 #pr-source{margin:.3rem 0;overflow-wrap:anywhere}
-#pr-viewport{min-height:0;max-height:70dvh;overflow:auto}
-#pr-messages{padding:.3rem .55rem;margin-top:.35rem;border:1px solid var(--q-border);background:var(--q-panel);font-size:.9rem}
 #pr-status{margin:.15rem 0 0;min-height:1.25em;max-height:16dvh;overflow:auto;overflow-wrap:anywhere}
 #pr-status:empty::before{content:'Keine Meldungen';color:var(--q-muted)}
 #pr-dialog-slot:has(#pr-dialog[open]){height:min(49dvh,28rem);margin-top:.35rem}
@@ -59,13 +39,37 @@ html[data-theme="dark"]{--q-review-yellow:#ffd166}
 .diag-banner p{margin:0;font-weight:650}
 .diag-banner button{flex:none}
 /* Triage: nur Einstufung des Servers, keine Wertung des Inhalts und keine Freigabe. */
-.pr-triage{display:flex;gap:.3rem;flex-wrap:wrap;margin:.3rem 0}
-.pr-triage-badge{font-size:.78rem;line-height:1.4;border:1px solid var(--q-border);border-radius:.9rem;padding:0 .5rem;white-space:nowrap}
-.pr-triage-badge[data-defect=page]{border-style:dashed}
-</style>
-<h2>Seitenreview</h2><div class="pr-actions"><button id="pr-prev">← Vorherige Seite</button><label for="pr-page">PDF-Seite</label><select id="pr-page"></select><button id="pr-next">Nächste Seite →</button><button id="pr-unchecked">Nächste ungeprüfte Einheit</button><label for="pr-triage-profile">Triage-Profil</label><select id="pr-triage-profile"><option value="native" selected>native</option><option value="scan">scan</option></select><label for="pr-triage-queue"><input type="checkbox" id="pr-triage-queue"> Nur Triage-Queue</label><button id="pr-triage-next">Nächste Queue-Seite →</button><button id="pr-legacy" aria-expanded="false" aria-controls="comparison-panel">Diagnose (nur lesend)</button></div>
-<p id="pr-progress"></p><p id="pr-risk" class="small"></p><p id="pr-triage-status" class="small" role="status" aria-live="polite"></p><p class="small">Prüfzeit wird bei gespeicherten Aktionen erfasst. Keine Zeitwertung ohne Speicherung; Hintergrund und Leerlauf nach 60 s zählen nicht als aktiv.</p>
-<div class="pr-split"><div id="pr-original"><h3>Originalseite</h3><div class="pr-actions" aria-label="Originalansicht"><button id="pr-zoom-out" aria-label="Verkleinern">−</button><button id="pr-zoom-fit">Seitenbreite</button><button id="pr-zoom-in" aria-label="Vergrößern">+</button><output id="pr-zoom" aria-live="polite">100 %</output><button id="pr-center">Zur Region</button></div><p id="pr-source" class="small" aria-live="polite"></p><div id="pr-viewport" tabindex="0" aria-label="Scrollbares Original"><div id="pr-picture"><img id="pr-image" alt="Originalseite"><svg id="pr-svg" aria-label="Originalregion markieren"></svg></div></div><div id="pr-messages"><strong>Meldungen</strong><p id="pr-status" role="status"></p></div><div id="pr-dialog-slot"><dialog id="pr-dialog" aria-labelledby="pr-dialog-title"><h3 id="pr-dialog-title">Persönliche Freigabe</h3><ol id="pr-confirm-items"></ol><div class="pr-dialog-controls"><label for="pr-confirm-actor">Name / Kennung</label><input id="pr-confirm-actor" maxlength="128" autocomplete="name" aria-describedby="pr-dialog-status"><label><input type="checkbox" id="pr-confirm-check" aria-describedby="pr-dialog-status"> Ich habe jede aufgeführte Einheit und ihre markierte Originalregion persönlich geprüft.</label><p id="pr-dialog-status" role="alert"></p><div class="pr-actions"><button id="pr-confirm">Verbindlich freigeben</button><button id="pr-cancel">Abbrechen</button><button id="pr-reload" hidden>Seite neu laden</button></div></div></dialog></div></div><div><h3>Rekonstruierter Seiteninhalt</h3><div id="pr-manage"><label for="pr-actor">Name / Kennung</label><input id="pr-actor" maxlength="128" autocomplete="name" aria-describedby="pr-actor-error"><p id="pr-actor-error" class="error" role="alert"></p><button id="pr-add">Einheit am Seitenende ergänzen</button><button id="pr-batch">Auswahl persönlich freigeben (0)</button></div><div id="pr-units"></div><details><summary>Unveränderten OCR-Entwurf anzeigen</summary><pre id="pr-raw"></pre></details></div></div>
+</style><link rel="stylesheet" href="/page-review.css"></head><body><header class="app-top" id="app-top"><div class="app-brand"><h1 title="Lokaler Workflow: Import · Seitenreview · Knowledge">SciencePDF</h1><p id="app-version" class="app-version" hidden></p></div>
+<nav class="app-tabs" id="app-tabs" role="tablist" aria-label="Arbeitsbereiche" aria-orientation="horizontal">
+<button type="button" role="tab" id="tab-library" data-tab="library" aria-controls="tabpanel-library" aria-selected="true" aria-keyshortcuts="Alt+1" title="Bibliothek (Alt+1)">Bibliothek <kbd aria-hidden="true">Alt 1</kbd></button>
+<button type="button" role="tab" id="tab-import" data-tab="import" aria-controls="tabpanel-import" aria-selected="false" tabindex="-1" aria-keyshortcuts="Alt+2" title="Import (Alt+2)">Import <span class="tab-badge" id="tab-import-count" hidden></span><kbd aria-hidden="true">Alt 2</kbd></button>
+<button type="button" role="tab" id="tab-review" data-tab="review" aria-controls="tabpanel-review" aria-selected="false" tabindex="-1" aria-keyshortcuts="Alt+3" title="Seitenreview (Alt+3)">Seitenreview <kbd aria-hidden="true">Alt 3</kbd></button>
+<button type="button" role="tab" id="tab-search" data-tab="search" aria-controls="tabpanel-search" aria-selected="false" tabindex="-1" aria-keyshortcuts="Alt+4" title="Wissenssuche (Alt+4)">Wissenssuche <kbd aria-hidden="true">Alt 4</kbd></button>
+</nav>
+<div class="theme-control"><label for="theme">Darstellung</label><select id="theme" aria-label="Farbschema"><option value="auto">System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></div></header><main id="app-main">
+<section role="tabpanel" id="tabpanel-library" class="app-pane" aria-labelledby="tab-library" tabindex="-1">
+<section class="panel" id="library-panel"><div class="library-head"><h2>Bibliothek</h2><button id="refresh">Aktualisieren</button></div><p id="library-status" role="status"></p><div id="books"></div></section>
+</section>
+<section role="tabpanel" id="tabpanel-import" class="app-pane" aria-labelledby="tab-import" tabindex="-1" hidden>
+<section class="panel" id="import-section"><div class="library-head"><h2>Import</h2></div><p id="import-status" class="small" role="status"></p><div id="import-issues" class="import-issues" hidden></div><details id="import-panel" open><summary>PDF importieren oder Review-Arbeitskopie übernehmen</summary><p class="small">Originaldateien bleiben unverändert. Es wird nur der vorhandene PepperOCR-Endpunkt 127.0.0.1:8085 verwendet; die Anwendung startet keinen Modellserver.</p><label for="pdf">Vollständiger PDF-Pfad</label><div class="row"><div><input id="pdf" placeholder="D:\Bücher\Dokument.pdf"></div><button id="browse">PDF auswählen …</button></div><div class="row"><div><label for="pages">Physische Seiten</label><input id="pages" value="23-24" placeholder="z.B. 23-24,27"></div><button id="import">Import starten</button></div><p id="importError" class="error"></p><details><summary>Bereits geprüfte Projekt-Arbeitskopie übernehmen</summary><p class="small">Erstellt eine neue Kopie samt bestehenden Reviewereignissen. Es werden keine Freigaben erfunden oder alte Journale verändert.</p><label for="existing">Pfad der geprüften Arbeitskopie</label><div class="row"><div><input id="existing" placeholder="D:\Open-Webui\scientific-pdf-pipeline\ui-work\…"></div><button id="adopt">Arbeitskopie übernehmen</button></div></details><details id="job-log" hidden><summary>Auftragsprotokoll</summary><pre id="progress"></pre></details></details></section>
+</section>
+<section role="tabpanel" id="tabpanel-review" class="app-pane" aria-labelledby="tab-review" tabindex="-1" hidden>
+<div id="review-empty" class="pane-empty"><strong>Noch keine Seite geöffnet</strong><p>Öffne in der Bibliothek ein Buch im Seitenreview oder springe aus einem Treffer der Wissenssuche direkt zur Fundstelle.</p><button type="button" id="review-empty-go" data-tab-go="library">Zur Bibliothek</button></div>
+<section class="panel" id="page-review" hidden>
+<h2 class="sr-only">Seitenreview</h2>
+<div class="pr-toolbar" role="toolbar" aria-label="Seitennavigation und Triage">
+<div class="pr-nav"><button type="button" id="pr-prev" aria-label="Vorherige Seite" title="Vorherige Seite">←</button><label for="pr-page" class="sr-only">PDF-Seite</label><select id="pr-page" title="PDF-Seite"></select><button type="button" id="pr-next" aria-label="Nächste Seite" title="Nächste Seite">→</button></div>
+<div class="pr-triage-tools"><label for="pr-triage-profile">Profil</label><select id="pr-triage-profile" title="Triage-Profil"><option value="native" selected>native</option><option value="scan">scan</option></select><label for="pr-triage-queue" class="pr-check"><input type="checkbox" id="pr-triage-queue"> Nur Queue</label><button type="button" id="pr-triage-next" title="Nächste Seite mit offenen Triage-Einträgen (n)">Nächste Queue-Seite →</button></div>
+<details class="pr-menu" id="pr-menu"><summary aria-label="Weitere Aktionen" title="Weitere Aktionen">⋯</summary><div class="pr-menu-panel"><button type="button" id="pr-unchecked">Nächste ungeprüfte Einheit</button><button id="pr-legacy" aria-expanded="false" aria-controls="comparison-panel">Diagnose (nur lesend)</button><p class="small pr-keys">Tasten: j / k Einheit wechseln · e bearbeiten · m Region markieren · n nächste Queue-Seite · Alt+1 bis Alt+4 Bereiche</p></div></details>
+</div>
+<div class="pr-statusline"><p id="pr-progress"></p><p id="pr-risk" class="small"></p><p id="pr-triage-status" class="small" role="status" aria-live="polite"></p></div>
+<div class="pr-split"><div id="pr-original"><div class="pr-orig-head"><h3>Originalseite</h3><p id="pr-source" class="small" aria-live="polite"></p></div>
+<div class="pr-stage"><div id="pr-viewport" tabindex="0" aria-label="Scrollbares Original"><div id="pr-picture"><img id="pr-image" alt="Originalseite"><svg id="pr-svg" aria-label="Originalregion markieren"></svg></div></div>
+<div class="pr-actions pr-zoombar" role="group" aria-label="Originalansicht"><button id="pr-zoom-out" aria-label="Verkleinern">−</button><button id="pr-zoom-fit">Seitenbreite</button><button id="pr-zoom-in" aria-label="Vergrößern">+</button><output id="pr-zoom" aria-live="polite">100 %</output><button id="pr-center">Zur Region</button></div></div>
+<div id="pr-messages"><strong>Meldungen</strong><p id="pr-status" role="status"></p><p class="small pr-hint">Prüfzeit wird bei gespeicherten Aktionen erfasst. Keine Zeitwertung ohne Speicherung; Hintergrund und Leerlauf nach 60 s zählen nicht als aktiv.</p></div>
+<div id="pr-dialog-slot"><dialog id="pr-dialog" aria-labelledby="pr-dialog-title"><h3 id="pr-dialog-title">Persönliche Freigabe</h3><ol id="pr-confirm-items"></ol><div class="pr-dialog-controls"><label for="pr-confirm-actor">Name / Kennung</label><input id="pr-confirm-actor" maxlength="128" autocomplete="name" aria-describedby="pr-dialog-status"><label><input type="checkbox" id="pr-confirm-check" aria-describedby="pr-dialog-status"> Ich habe jede aufgeführte Einheit und ihre markierte Originalregion persönlich geprüft.</label><p id="pr-dialog-status" role="alert"></p><div class="pr-actions"><button id="pr-confirm">Verbindlich freigeben</button><button id="pr-cancel">Abbrechen</button><button id="pr-reload" hidden>Seite neu laden</button></div></div></dialog></div></div>
+<div id="pr-side"><div class="pr-side-scroll"><h3>Rekonstruierter Seiteninhalt</h3><div id="pr-units"></div><details class="pr-raw-wrap"><summary>Unveränderten OCR-Entwurf anzeigen</summary><pre id="pr-raw"></pre></details></div>
+<div id="pr-manage" class="pr-footer"><div class="pr-actor-field"><label for="pr-actor">Name / Kennung</label><input id="pr-actor" maxlength="128" autocomplete="name" aria-describedby="pr-actor-error"><p id="pr-actor-error" class="error" role="alert"></p></div><div class="pr-footer-actions"><button id="pr-add">Einheit am Seitenende ergänzen</button><button id="pr-batch" class="pr-primary">Auswahl persönlich freigeben (0)</button></div></div></div></div>
 <dialog id="pr-joint-dialog" aria-labelledby="pr-joint-title" style="max-width:min(980px,95vw);max-height:90vh;overflow:auto;color:var(--q-fg);background:var(--q-panel);border:1px solid var(--q-border);border-radius:10px">
 <h3 id="pr-joint-title">Gemeinsame Korrektur zusammengehöriger Einheiten</h3>
 <p class="small">Jede Änderung wird als eigene Korrektur gespeichert. Keine Einheit wird gelöscht; Quellenregionen und bisherige Korrekturhistorie bleiben erhalten. Freigaben werden für geänderte Einheiten zurückgesetzt.</p>
@@ -79,17 +83,62 @@ html[data-theme="dark"]{--q-review-yellow:#ffd166}
 </section>
 <section class="panel" id="comparison-panel" hidden><h2>Quellenvergleich (lesende Diagnose)</h2><div id="diag-banner" class="diag-banner" role="note" aria-live="polite" tabindex="-1"><p>Diagnose – nur lesend. Bearbeitung und Freigabe nur im Seitenreview.</p><button id="diag-back">Zurück zum Seitenreview</button></div><p class="warn">Kandidaten sind <strong>unbestätigt</strong>. Ähnliche Texte oder Tabellen belegen keine richtige Originalregion. Freigaben erfolgen nur persönlich im Seitenreview.</p><div class="row"><div><label for="page">Seite</label><select id="page"></select></div><div><label for="node">Einheit (Rolle / technischer Typ)</label><select id="node"></select></div><button id="compare">Vergleichen</button><button id="review" title="Der schreibfähige Altbestand ist in der lesenden Diagnose gesperrt.">Gruppenübersicht (Altbestand) · in der Diagnose gesperrt</button></div><p id="reviewlink"></p><p id="compare-status" class="small" role="status"></p><div class="work"><div><p id="selectedBox" class="small">Keine Markierung</p><div class="imgwrap"><img id="image" alt="Gebundene Originalseite"><svg id="overlay" viewBox="0 0 1099 1666" preserveAspectRatio="none"></svg></div></div><div id="comparison"><p class="small">Arbeitskopie und Knoten auswählen.</p></div></div></section>
 <section class="panel" id="integrated-editor" hidden><h2>Integrierter Review-Editor</h2><p class="small" id="editor-readonly-note">Nur lesend: Speichern, Regionsänderung, Zeilen einfügen und Freigabe sind in der Diagnose deaktiviert. Arbeitsweg ist das Seitenreview.</p><p class="warn">Korrekturen werden getrennt vom Roh-OCR gespeichert und setzen eine bestehende Freigabe zurück. Die anschließende Freigabe von Inhalt und Region erfolgt ausdrücklich im Prüfdialog.</p><button id="editor-load">Einheit laden</button><p id="editor-state" class="small"></p><label for="editor-actor">Name / Kennung</label><input id="editor-actor"><label for="editor-text">Vollständiger Gruppeninhalt / LaTeX / Tabellenquelltext</label><textarea id="editor-text" style="width:100%;min-height:130px;font:inherit;background:var(--q-control);color:var(--q-fg)"></textarea><div id="editor-formula-preview"></div><div id="editor-table"></div><fieldset id="editor-row" hidden><legend>Tabellenzeile einfügen</legend><p class="small">Nur Text, keine Spaltenänderung. Speichern ist keine Freigabe.</p><label for="editor-position">Position der neuen Zeile</label><select id="editor-position"></select><div class="row" id="editor-cells"></div><button id="editor-insert">Zeile speichern</button></fieldset><button id="editor-save">Korrektur speichern</button><p id="editor-result" role="status"></p><div id="editor-evidence" class="work" hidden><div><p id="editor-source-state" class="small"></p><div class="imgwrap"><img id="editor-image" alt="Gebundene Originalseite der Korrektur"><svg id="editor-overlay" aria-hidden="true"></svg></div></div><div><p class="small">Region als Pixelkoordinaten erfassen. Angebotene Vorschläge, Hüllen, Teilboxen und historische Regionen sind nur Orientierung; prüfbar ist ausschließlich eine selbst aufgezogene oder selbst eingegebene Region.</p><label for="editor-box">Region (x1, y1, x2, y2)</label><input id="editor-box" placeholder="x1, y1, x2, y2"><button id="editor-use-region" hidden>Historische Koordinaten als Vorschlag übernehmen</button><button id="editor-map" disabled>Region ohne Freigabe speichern</button><button id="editor-preview">Region und aktuellen Inhalt persönlich prüfen</button></div></div><details id="editor-history-panel"><summary>Korrekturhistorie</summary><div id="editor-history"></div></details><p class="small">Region: im Originalbild ein Rechteck aufziehen, dann mit den Pfeiltasten verschieben; Shift + Pfeiltaste ändert die Größe. Pfeiltasten auf einem Vorschlag verschieben nur die Anzeige und erzeugen keine prüfbare Region. Die Vorschau zeigt die tatsächlich zu bestätigende Region.</p><button id="editor-region">Gezogene Region prüfen</button></section>
-<section class="panel" id="knowledge-panel" hidden><h2>Quellengebundenes Knowledge</h2><p class="small">Synchronisiert den Reviewstand versioniert. Nur menschlich bestätigte Quellen mit gebundener Region werden angezeigt. Offene Hinweise bleiben Teil des Ergebnisses.</p><div class="row"><div><label for="query">Suchtext</label><input id="query" placeholder="Wort oder Textteil"></div><button id="search">Verifiziert suchen</button><div><label for="unit">Unit-ID</label><input id="unit" placeholder="p000023/d0009"></div><button id="source">Quelle abrufen</button></div><div id="knowledge"></div></section><dialog id="review-dialog" style="max-width:min(1000px,95vw);max-height:90vh;overflow:auto;color:var(--q-fg);background:var(--q-panel);border:1px solid var(--q-border);border-radius:10px"><h2>Region und vollständige Gruppe prüfen</h2><p class="warn">Du prüfst persönlich Original und sämtliche Inhalte. Die Freigabe gilt für die Gruppe; sie ist kein separater Zell- oder Formelnachweis.</p><div id="review-preview"></div><label for="review-actor">Dein Name / Kennung</label><input id="review-actor" autocomplete="name"><p><label><input id="review-check" type="checkbox" style="width:auto"> Ich habe die markierte Region und den vollständigen Gruppeninhalt am Original geprüft und bestätige beides.</label></p><p id="review-status" class="error" role="status"></p><div class="row"><button id="review-confirm">Region zuordnen und Gruppe freigeben</button><button id="review-next" hidden>Nächste offene Gruppe</button><button id="review-cancel">Schließen / Abbrechen</button></div></dialog></main>
+</section>
+<section role="tabpanel" id="tabpanel-search" class="app-pane" aria-labelledby="tab-search" tabindex="-1" hidden>
+<section class="panel" id="knowledge-panel" hidden><h2>Quellengebundenes Knowledge</h2><p id="search-context" class="small" role="status"></p><p class="small">Synchronisiert den Reviewstand versioniert. Nur menschlich bestätigte Quellen mit gebundener Region werden angezeigt. Offene Hinweise bleiben Teil des Ergebnisses.</p><div class="row"><div><label for="query">Suchtext</label><input id="query" placeholder="Wort oder Textteil"></div><button id="search">Verifiziert suchen</button><div><label for="unit">Unit-ID</label><input id="unit" placeholder="p000023/d0009"></div><button id="source">Quelle abrufen</button></div><div id="knowledge"></div></section>
+<div id="search-empty" class="pane-empty"><strong>Keine Arbeitskopie gewählt</strong><p>Die Wissenssuche arbeitet auf einer Arbeitskopie. Wähle sie in der Bibliothek über „Suchen“.</p><button type="button" id="search-empty-go" data-tab-go="library">Zur Bibliothek</button></div>
+</section>
+<dialog id="review-dialog" style="max-width:min(1000px,95vw);max-height:90vh;overflow:auto;color:var(--q-fg);background:var(--q-panel);border:1px solid var(--q-border);border-radius:10px"><h2>Region und vollständige Gruppe prüfen</h2><p class="warn">Du prüfst persönlich Original und sämtliche Inhalte. Die Freigabe gilt für die Gruppe; sie ist kein separater Zell- oder Formelnachweis.</p><div id="review-preview"></div><label for="review-actor">Dein Name / Kennung</label><input id="review-actor" autocomplete="name"><p><label><input id="review-check" type="checkbox" style="width:auto"> Ich habe die markierte Region und den vollständigen Gruppeninhalt am Original geprüft und bestätige beides.</label></p><p id="review-status" class="error" role="status"></p><div class="row"><button id="review-confirm">Region zuordnen und Gruppe freigeben</button><button id="review-next" hidden>Nächste offene Gruppe</button><button id="review-cancel">Schließen / Abbrechen</button></div></dialog></main>
 <script src="/math-render.js"></script>
 <script>
 'use strict';let token='',run=null,timer=null;const $=id=>document.getElementById(id);const el=(t,s,c)=>{let e=document.createElement(t);if(s!==undefined)e.textContent=String(s);if(c)e.className=c;return e};
 const THEME_KEY='sciencepdf-app-theme';
 const renderForEditor=(window.SPDFMath&&window.SPDFMath.render)||function(node){const pre=document.createElement('pre');pre.textContent=String((node||{}).text||'');pre.setAttribute('data-math-engine','native');pre.setAttribute('data-math-source','unrenderable');pre.title='Renderer /math-render.js nicht geladen – Rohtext unverändert angezeigt.';return pre;};
 function applyTheme(value){const mode=['auto','light','dark'].includes(value)?value:'auto';if(mode==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=mode;$('theme').value=mode;try{localStorage.setItem(THEME_KEY,mode)}catch(e){}return mode}
-let savedTheme='auto';try{savedTheme=localStorage.getItem(THEME_KEY)||'auto'}catch(e){}applyTheme(savedTheme);$('theme').addEventListener('change',()=>applyTheme($('theme').value));
+let savedTheme='dark';try{savedTheme=localStorage.getItem(THEME_KEY)||'dark'}catch(e){}applyTheme(savedTheme);$('theme').addEventListener('change',()=>applyTheme($('theme').value));
+// App-Shell: vier Tabs. Nur die Sichtbarkeit (hidden) trennt die Bereiche; keine ID wird entfernt oder ersetzt.
+const TABS=['library','import','review','search'];let activeTab='library';
+function setTab(name,{focus=false}={}){
+ if(!TABS.includes(name))return false;
+ activeTab=name;
+ for(const t of TABS){const on=t===name,tab=$('tab-'+t);tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;$('tabpanel-'+t).hidden=!on}
+ document.body.dataset.tab=name;
+ if(focus)$('tab-'+name).focus({preventScroll:true});
+ return true;
+}
+// Texteingabe- oder Editor-Fokus: Kuerzel bleiben dann inaktiv. Kontrollkaestchen und Knoepfe zaehlen nicht dazu.
+function textEntryFocused(){
+ const a=document.activeElement;if(!a||a===document.body)return false;
+ if(a.isContentEditable)return true;
+ if(a.tagName==='TEXTAREA'||a.tagName==='SELECT')return true;
+ return a.tagName==='INPUT'&&!['checkbox','radio','button','submit','reset','range','color','file','image'].includes(a.type);
+}
+function shortcutsBlocked(){return textEntryFocused()||!!document.querySelector('dialog[open]')}
+for(const tab of document.querySelectorAll('[role=tab]')){
+ tab.onclick=()=>setTab(tab.dataset.tab);
+ tab.onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  const at=TABS.indexOf(tab.dataset.tab),to=e.key==='ArrowRight'?(at+1)%TABS.length:e.key==='ArrowLeft'?(at+TABS.length-1)%TABS.length:e.key==='Home'?0:e.key==='End'?TABS.length-1:-1;
+  if(to<0)return;e.preventDefault();setTab(TABS[to],{focus:true});
+ };
+}
+for(const go of document.querySelectorAll('[data-tab-go]'))go.onclick=()=>setTab(go.dataset.tabGo,{focus:true});
+document.addEventListener('keydown',e=>{
+ if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.defaultPrevented||shortcutsBlocked())return;
+ const n=/^Digit([1-4])$/.exec(e.code);if(!n)return;
+ e.preventDefault();setTab(TABS[Number(n[1])-1],{focus:true});
+});
+// Das Diagnose-Menue sitzt im eingeklappten Menue; der Fokus-Rueckweg oeffnet es, sonst bleibt der Fokus nirgends.
+function focusPrLegacy(){
+ const menu=$('pr-menu'),btn=$('pr-legacy');
+ if($('page-review'))$('page-review').hidden=false;
+ if(menu)menu.open=true;
+ try{btn?.focus({preventScroll:true})}catch(e){}
+ requestAnimationFrame(()=>{try{if(document.activeElement!==btn)btn?.focus({preventScroll:true})}catch(e){}});
+}
 const diagMessage='Diagnose – nur lesend. Bearbeitung und Freigabe nur im Seitenreview.';
 // C2: Die Einzelansicht ist nur noch lesende Diagnose; Schreiben und Freigeben nur im Seitenreview.
-const diagWritePaths=new Set(['/api/editor/correct','/api/editor/insert-row','/api/editor/region','/api/q2g/preview','/api/q2g/confirm','/api/page-edit','/api/page-batch','/api/adopt','/api/import','/api/resume','/api/book-labels','/api/review']);
+const diagWritePaths=new Set(['/api/editor/correct','/api/editor/insert-row','/api/editor/region','/api/q2g/preview','/api/q2g/confirm','/api/page-edit','/api/page-batch','/api/adopt','/api/import','/api/resume','/api/book-labels','/api/review','/api/job-delete']);
 const diagControlIds=['editor-save','editor-map','editor-region','editor-preview','editor-insert','editor-text','editor-actor','editor-box','editor-use-region','adopt','import','review','review-confirm','review-check','review-actor'];
 var diagMode=false;
 // Der Lesemodus haengt am ZUSTAND der Panels, nicht nur an einem Flag: jeder Oeffnungsweg ist gesperrt.
@@ -119,7 +168,7 @@ function unlockDiagnosticsNode(node){
 }
 // Einziger Weg in die Einzelansicht. Kein direkter Unhide mehr an anderer Stelle.
 function openDiagnostics(){
- diagMode=true;document.body.dataset.mode='diagnose';
+ diagMode=true;document.body.dataset.mode='diagnose';setTab('review');
  for(const node of diagWriteNodes())lockDiagnosticsNode(node);
  $('page-review').hidden=true;$('comparison-panel').hidden=false;$('integrated-editor').hidden=false;
  $('diag-banner').hidden=false;$('pr-legacy').setAttribute('aria-expanded','true');
@@ -133,23 +182,40 @@ function closeDiagnostics(restoreFocus=true){
  $('comparison-panel').hidden=true;$('integrated-editor').hidden=true;
  $('diag-banner').hidden=true;$('pr-legacy').setAttribute('aria-expanded','false');
  $('page-review').hidden=false;
- if(wasActive&&restoreFocus)try{$('pr-legacy').focus({preventScroll:true})}catch(e){}
+ if(wasActive&&restoreFocus)focusPrLegacy();
  return wasActive;
 }
 // Rueckweg funktioniert immer, wenn die Einzelansicht sichtbar ist - unabhaengig vom Flag.
-$('diag-back').onclick=()=>{
+$('diag-back').onclick=async()=>{
  if(!diagPanelVisible())return;
  const entry=activeEntry,page=$('page').value;
- closeDiagnostics();
- returnToPageReview(entry,page).catch(e=>showError(e,'compare-status'));
+ closeDiagnostics(false);
+ try{
+  await returnToPageReview(entry,page);
+  focusPrLegacy();
+ }catch(e){showError(e,'compare-status')}
 };
 function diagButton(node){if(node&&diagnosticsReadOnly()){node.disabled=true;node.title=diagMessage}return node}
 async function api(path,data){if(data!==undefined&&diagnosticsReadOnly()&&diagWritePaths.has(path))throw Error(diagMessage+' Keine Anfrage gesendet.');let opt=data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:JSON.stringify(data)};let r=await fetch(path,opt),v=await r.json();if(!r.ok)throw Object.assign(Error((typeof v==='string'?v:v&&v.error)||'Anfrage fehlgeschlagen'),{status:r.status});return v}
-function showError(e,where='importError'){$(where).textContent=e.message||String(e)}function buttonsOn(on){for(const x of ['compare','review','search','source'])$(x).disabled=!on||(x==='review'&&diagnosticsReadOnly())}
+function showError(e,where='importError'){$(where).textContent=e.message||String(e)}function buttonsOn(on){for(const x of ['compare','review'])$(x).disabled=!on||(x==='review'&&diagnosticsReadOnly());for(const x of ['search','source'])$(x).disabled=!run}
 let currentLibrary=null,libraryLoad=0,openGeneration=0,activeEntry=null;
 const displayRanges=r=>r.map(([lo,hi])=>lo===hi?String(lo):lo+'–'+hi).join(', ');
+// Seitenliste fuer Anzeigen: aufsteigend, ohne Doppel, aufeinanderfolgende Nummern als Bereich.
+const compressPages=list=>{const ns=[...new Set((list||[]).map(Number).filter(n=>Number.isInteger(n)))].sort((a,b)=>a-b),out=[];
+ for(let i=0;i<ns.length;i++){let j=i;while(j+1<ns.length&&ns[j+1]===ns[j]+1)j++;out.push(i===j?String(ns[i]):ns[i]+'–'+ns[j]);i=j}
+ return out.join(', ')};
 const jobState=status=>({ready:'Bereit',completed:'Bereit',running:'Läuft',interrupted:'Unterbrochen',partial:'Teilweise importiert',waiting:'Wartet',processing:'In Verarbeitung',failed:'Fehlgeschlagen',unknown:'Unbekannt'})[status]||status;
 function dateOf(ns){return Number.isFinite(ns)?new Date(ns/1e6).toLocaleString('de-DE'):'Datum unbekannt'}
+// Kurzform fuer die Kopie-Auswahl: unterscheidbar, ohne die Seitenzeile zu fluten.
+// Der volle Eintragsname bleibt als Tooltip der Auswahl erhalten.
+function optionLabel(e){const day=Number.isFinite(e.created_ns)?new Date(e.created_ns/1e6).toLocaleDateString('de-DE'):'ohne Datum';
+ return [e.adopted||e.standalone?'Arbeitskopie':'Import',jobState(e.status),e.review?e.review.approved+'/'+e.review.total:'kein Review',day,e.id.slice(0,8)].join(' · ')}
+// Kurzform fuer die Auftragszeile; der volle Eintragsname steht im Tooltip.
+function entryRowLabel(e){const day=Number.isFinite(e.created_ns)?new Date(e.created_ns/1e6).toLocaleDateString('de-DE'):'';
+ return [e.adopted||e.standalone?'Arbeitskopie':'Importauftrag',jobState(e.status),displayRanges(e.ranges)||'',
+  e.review?e.review.approved+'/'+e.review.total+' freigegeben':'',day,e.id.slice(0,8)].filter(Boolean).join(' · ')}
+function bookTitle(e){const b=currentLibrary?.books.find(x=>x.entries.some(y=>y.id===e.id));return b?b.title:''}
+function latestRunEntry(b){return b.entries.filter(e=>e.run_id).sort((x,y)=>(y.created_ns||0)-(x.created_ns||0))[0]||null}
 function entryLabel(e){return [e.adopted||e.standalone?'Review-Arbeitskopie':'Importauftrag',jobState(e.status),displayRanges(e.ranges)||(e.requested?'angefragt: '+e.requested:'keine importierten Seiten'),e.review?e.review.approved+'/'+e.review.total+' Einheiten persönlich freigegeben'+(e.review.unavailable?' · '+e.review.unavailable+' Seite(n) nicht auswertbar':''):'kein Review',dateOf(e.created_ns),e.id.slice(0,8)].join(' · ')}
 async function loadLibrary(){const id=++libraryLoad,x=await api('/api/library');if(id!==libraryLoad)return;if(JSON.stringify(x)===JSON.stringify(currentLibrary))return;currentLibrary=x;renderLibrary(x)}
 function details(summary,id,open){const d=el('details');d.id=id;d.open=open.has(id);d.append(el('summary',summary));return d}
@@ -165,71 +231,130 @@ function renderLibrary(x){
   const id=b.sha256,c=el('article',undefined,'book-card');c.dataset.book=id;
   const header=el('div',undefined,'book-title');header.append(el('h3',b.title),el('span',b.page_count+' importierte PDF-Seiten','book-count'));
   c.append(header,el('p',b.author,'book-author'));
-  if(b.failed_pages?.length||b.processing_pages?.length)c.append(el('p',[b.failed_pages.length?'Fehlgeschlagen: '+b.failed_pages.join(', '):'',b.processing_pages.length?'In Verarbeitung: '+b.processing_pages.join(', '):''].filter(Boolean).join(' · '),'small'));
+  // Direkteinstieg: neueste Arbeitskopie dieses Buchs, Seitenreview oder Wissenssuche.
+  const quick=el('div',undefined,'book-quick'),latest=latestRunEntry(b);
+  const goReview=button('Seitenreview öffnen',()=>openEntry(latest,undefined,'page')),goSearch=button('Suchen',()=>openEntry(latest,undefined,'search'));
+  goReview.className='pr-primary';goReview.disabled=goSearch.disabled=!latest;if(!latest)goReview.title=goSearch.title='Keine Arbeitskopie mit Review vorhanden.';
+  quick.append(goReview,goSearch);c.append(quick);
+  // Fehlgeschlagene Seiten stehen bewusst NICHT auf der Startseite: Importzustaende
+  // und Reparaturwege sind im Import-Tab zusammengefasst (renderImportStatus).
   if(x.books.some(other=>other!==b && other.title.toLowerCase()===b.title.toLowerCase()))c.append(el('p','PDF-Version · '+id.slice(0,12),'small book-id'));
   const pages=details('Importierte Seiten'+(b.ranges.length?' · '+displayRanges(b.ranges):' · keine'), 'pages-'+id,open);
   for(const n of Object.keys(b.page_entries).sort((a,b)=>a-b)){
    const row=el('div',undefined,'page-choice');row.append(el('strong','PDF-Seite '+n));
    const entries=b.page_entries[n].map(eid=>b.entries.find(e=>e.id===eid));
    const sel=el('select');sel.id='copy-'+id+'-'+n;sel.setAttribute('aria-label','Arbeitskopie für PDF-Seite '+n);
-   for(const e of entries){const option=el('option',entryLabel(e));option.value=e.id;sel.append(option)}
+   for(const e of entries){const option=el('option',optionLabel(e));option.value=e.id;sel.append(option)}
+   sel.title=entries.map(entryLabel).join('\n');
    if(entries.some(e=>e.id===choices.get(sel.id)))sel.value=choices.get(sel.id);else if(entries.some(e=>e.id===activeEntry?.id))sel.value=activeEntry.id;
-   row.append(sel,button('Quellenvergleich',()=>openEntry(entries.find(e=>e.id===sel.value),Number(n),'compare')),button('Seitenreview',()=>openEntry(entries.find(e=>e.id===sel.value),Number(n),'page')));
+   const action=(label,mode,cls='page-action')=>{const b=button(label,()=>openEntry(entries.find(e=>e.id===sel.value),Number(n),mode));b.className=cls;return b};
+   row.append(sel,action('Quellenvergleich','compare','page-action page-action--primary'),
+     action('Seitenreview','page'),action('Suchen','search'));
    pages.append(row);
   }
   const entries=details('Aufträge und Arbeitskopien · '+b.entries.length,'entries-'+id,open);
-  for(const e of b.entries)entries.append(renderEntry(e,draft));
+  for(const e of b.entries)entries.append(renderEntry(e,draft,open));
   const meta=details('Metadaten und PDF-Version','meta-'+id,open),labels=el('div',undefined,'book-labels');
   meta.append(el('p','PDF-SHA-256: '+id,'small book-id'));
   const fields=['title','author'].map((key,i)=>{const label=el('label',i?'Autor':'Titel');const input=el('input');input.maxLength=240;input.value=b.manual[key]||'';input.placeholder=b[key];input.id=key+'-'+id;if(draft.has(input.id)){input.value=draft.get(input.id);input.dataset.dirty=''}input.oninput=()=>{input.dataset.dirty=''};label.htmlFor=input.id;labels.append(label,input);return input});
   labels.append(el('p','Leere Felder verwenden wieder PDF- oder Projektmetadaten.','small'),writeButton('Metadaten speichern','meta:'+id,async()=>{await api('/api/book-labels',{sha256:id,title:fields[0].value,author:fields[1].value});for(const input of fields)delete input.dataset.dirty;await loadLibrary();$('library-status').textContent='Buchmetadaten gespeichert.'}));
   meta.append(labels);c.append(pages,entries,meta);cards.push(c);
  }
- if(x.unassigned.length){const unknown=details('Nicht zuordenbare Aufträge · '+x.unassigned.length,'unassigned',open);for(const e of x.unassigned)unknown.append(renderEntry(e));cards.push(unknown)}
+ if(x.unassigned.length){const unknown=details('Nicht zuordenbare Aufträge · '+x.unassigned.length,'unassigned',open);for(const e of x.unassigned)unknown.append(renderEntry(e,new Map(),open));cards.push(unknown)}
  if(!cards.length)cards.push(el('p','Noch keine Bücher vorhanden. PDF importieren oder einen vorhandenen Reviewstand übernehmen.','small'));
  holder.replaceChildren(...cards);if(focus)document.getElementById(focus)?.focus({preventScroll:true});
+ renderImportStatus();
 }
-function renderEntry(e,draft=new Map()){
- const row=el('div',undefined,'book-entry'),text=el('span',entryLabel(e));row.dataset.entry=e.id;text.title=e.id+' · '+(e.pdf||'');row.append(text);
- if(e.warning)row.append(el('span',e.warning,'error'));
- if(e.run_id)row.append(button('Arbeitskopie öffnen',()=>openEntry(e)));
- if(!e.standalone)row.append(button('Protokoll',()=>showProgress(e.id)));
- if(e.error)row.append(el('span',e.error,'error'));
+// Import-Tab: lesende Uebersicht der Auftragszustaende inklusive angehaltener Importe.
+function renderImportStatus(){
+ const all=currentLibrary?[...currentLibrary.books.flatMap(b=>b.entries),...currentLibrary.unassigned].filter(e=>!e.standalone):[];
+ const live=all.filter(e=>['running','processing','waiting'].includes(e.status)),failed=all.filter(e=>['failed','interrupted','partial'].includes(e.status));
+ $('import-status').textContent=(live.length?live.length+(live.length===1?' Importauftrag':' Importaufträge')+' aktiv':'Kein Import aktiv')+(failed.length?' · '+failed.length+' angehalten oder fehlgeschlagen':'')+'.';
+ const issues=$('import-issues');
+ issues.replaceChildren(...failed.map(e=>{
+  const row=el('div',undefined,'import-issue');
+  const pages=compressPages(Object.entries(e.page_states||{}).filter(([,s])=>s.status==='failed').map(([n])=>n))||displayRanges(e.ranges||[]);
+  row.append(el('span',[bookTitle(e)||'Nicht zuordenbarer Auftrag',jobState(e.status),pages?('fehlgeschlagen: '+pages):'',e.id.slice(0,8)].filter(Boolean).join(' · '),'issue-label'));
+  if(!e.standalone){const acts=el('span',undefined,'issue-actions');acts.append(button('Protokoll',()=>showProgress(e.id)));const forget=writeButton('Protokoll löschen','delete:'+e.id,()=>removeProtocol(e));forget.className='danger';acts.append(forget);row.append(acts)}
+  return row;
+ }));
+ issues.hidden=!failed.length;
+ const badge=$('tab-import-count');badge.hidden=!live.length;badge.textContent=String(live.length);
+}
+function renderEntry(e,draft=new Map(),open=new Set()){
+ const row=el('div',undefined,'book-entry'),text=el('span',entryRowLabel(e),'entry-label');row.dataset.entry=e.id;text.title=entryLabel(e);row.append(text);
+ const actions=el('span',undefined,'entry-actions');
+ if(e.run_id)actions.append(button('Arbeitskopie öffnen',()=>openEntry(e)));
+ if(!e.standalone){actions.append(button('Protokoll',()=>showProgress(e.id)));const forget=writeButton('Protokoll löschen','delete:'+e.id,()=>removeProtocol(e));forget.className='danger';actions.append(forget)}
+ row.append(actions);
  if(e.page_states){
   const states=Object.entries(e.page_states),counts=k=>states.filter(([,s])=>s.status===k).length;
-  const progress=el('div',undefined,'small');progress.style.flexBasis='100%';
-  progress.append(el('p',counts('imported')+'/'+states.length+' importiert (nicht automatisch verifiziert) · '+counts('failed')+' fehlgeschlagen · '+counts('waiting')+' wartend · '+counts('processing')+' in Verarbeitung'));
-  const failures=states.filter(([,s])=>s.status==='failed');
-  const active=states.filter(([,s])=>s.status==='processing');
-  if(active.length)progress.append(el('p','In Verarbeitung: '+active.map(([n])=>n).join(', ')));
-  if(failures.length){const list=el('ul');for(const [n,s] of failures)list.append(el('li','PDF-Seite '+n+': '+s.error));progress.append(list)}
-  if(e.status!=='running'&&(failures.length||counts('waiting'))){
-   const box=el('div',undefined,'book-actions'),temp=el('input'),tokens=el('input'),page=el('select');
-   temp.type=tokens.type='number';temp.min=0;temp.max=1;temp.step=.05;tokens.min=128;tokens.max=8192;
-   temp.placeholder='Temperatur';tokens.placeholder='Ausgabetoken';
-   for(const [input,name] of [[temp,'Temperatur (optional)'],[tokens,'Ausgabetoken (optional)']]){input.id=name.split(' ')[0]+'-'+e.id;input.setAttribute('aria-label',name);if(draft.has(input.id)){input.value=draft.get(input.id);input.dataset.dirty=''}input.oninput=()=>{input.dataset.dirty=''};box.append(input)}
-   const send=async retry=>{const manual=temp.value===''&&tokens.value===''?null:{temperature:Number(temp.value),max_tokens:Number(tokens.value)};
-    if(manual&&(temp.value===''||tokens.value===''||!temp.checkValidity()||!tokens.checkValidity()))throw Error('Temperatur und Tokenlimit gültig angeben.');
-    await api('/api/resume',{id:e.id,retry,manual});delete temp.dataset.dirty;delete tokens.dataset.dirty;await loadLibrary();schedulePoll()};
-   if(failures.length){page.setAttribute('aria-label','Fehlgeschlagene PDF-Seite');for(const [n] of failures){const option=el('option','Seite '+n);option.value=n;page.append(option)}
-    box.append(page,writeButton('Seite erneut importieren','resume:'+e.id+':page',()=>send([Number(page.value)])),writeButton('Alle Fehler erneut importieren','resume:'+e.id+':all',()=>send(failures.map(([n])=>Number(n)))));}
-   if(counts('waiting'))box.append(writeButton('Offene Seiten fortsetzen','resume:'+e.id+':waiting',()=>send(null)));
-   progress.append(box);
-  }
-  row.append(progress);
+  const failures=states.filter(([,s])=>s.status==='failed'),active=states.filter(([,s])=>s.status==='processing');
+  // Eine Statuszeile statt vier Einzelzaehler; Fehlerliste und Reparaturwege liegen im Aufklapper.
+  const status=[counts('imported')+'/'+states.length+' importiert (nicht automatisch verifiziert)',counts('failed')+' fehlgeschlagen',counts('waiting')+' wartend'];
+  if(counts('processing'))status.push(counts('processing')+' in Verarbeitung');
+  const wrap=el('div',undefined,'entry-progress');
+  const inner=el('div'),byError=new Map();
+  for(const [n,s] of failures){const key=s.error||'ohne Meldung';if(!byError.has(key))byError.set(key,[]);byError.get(key).push(n)}
+  if(active.length)inner.append(el('p','In Verarbeitung: '+compressPages(active.map(([n])=>n)),'small'));
+  // Auftragsfehler nur, wenn er nicht ohnehin als Seitenmeldung erscheint.
+  if(e.error&&!byError.has(e.error))inner.append(el('p',e.error,'small entry-error'));
+  if(e.warning)inner.append(el('p',e.warning,'small entry-error'));
+  const box=el('div',undefined,'book-actions'),temp=el('input'),tokens=el('input'),page=el('select');
+  temp.type=tokens.type='number';temp.min=0;temp.max=1;temp.step=.05;tokens.min=128;tokens.max=8192;
+  temp.placeholder='Temperatur';tokens.placeholder='Ausgabetoken';
+  for(const [input,name] of [[temp,'Temperatur (optional)'],[tokens,'Ausgabetoken (optional)']]){input.id=name.split(' ')[0]+'-'+e.id;input.setAttribute('aria-label',name);if(draft.has(input.id)){input.value=draft.get(input.id);input.dataset.dirty=''}input.oninput=()=>{input.dataset.dirty=''};box.append(input)}
+  const send=async retry=>{const manual=temp.value===''&&tokens.value===''?null:{temperature:Number(temp.value),max_tokens:Number(tokens.value)};
+   if(manual&&(temp.value===''||tokens.value===''||!temp.checkValidity()||!tokens.checkValidity()))throw Error('Temperatur und Tokenlimit gültig angeben.');
+   await api('/api/resume',{id:e.id,retry,manual});delete temp.dataset.dirty;delete tokens.dataset.dirty;await loadLibrary();schedulePoll()};
+  if(failures.length){page.setAttribute('aria-label','Fehlgeschlagene PDF-Seite');for(const [n] of failures){const option=el('option','Seite '+n);option.value=n;page.append(option)}
+   box.append(page,writeButton('Seite erneut importieren','resume:'+e.id+':page',()=>send([Number(page.value)])),writeButton('Alle Fehler erneut importieren','resume:'+e.id+':all',()=>send(failures.map(([n])=>Number(n)))));}
+  if(counts('waiting'))box.append(writeButton('Offene Seiten fortsetzen','resume:'+e.id+':waiting',()=>send(null)));
+  // Gleiche Fehlermeldung einmal nennen, Seiten als Bereiche: statt N identischer Zeilen.
+  for(const [msg,nums] of byError)inner.append(el('p',msg+' · Seiten '+compressPages(nums),'small entry-error'));
+  if(e.status!=='running'&&(failures.length||counts('waiting')))inner.append(box);
+  // Statuszeile ist der Aufklapper: eine Zeile pro Auftrag statt Statuszeile + Fehlerliste.
+  if(inner.childNodes.length){const more=details(status.join(' · '),'failures-'+e.id,open);more.className='entry-failures';more.append(inner);wrap.append(more)}
+  else wrap.append(el('p',status.join(' · '),'small'));
+  row.append(wrap);
  }else if(!e.run_id&&['failed','interrupted'].includes(e.status)){
   row.append(writeButton('Vorhandene Seiten wiederherstellen','resume:'+e.id+':recover',async()=>{await api('/api/resume',{id:e.id,recover_only:true});await loadLibrary();schedulePoll()}));
   row.append(writeButton('Import fortsetzen','resume:'+e.id+':continue',async()=>{await api('/api/resume',{id:e.id});await loadLibrary();schedulePoll()}));
  }
  return row;
 }
-async function showProgress(id){const x=await api('/api/job?id='+encodeURIComponent(id));$('import-panel').open=true;$('job-log').hidden=false;$('job-log').open=true;$('progress').textContent=JSON.stringify(x.job,null,2)+'\n\n'+x.log;$('job-log').scrollIntoView({block:'nearest'})}
+async function showProgress(id){const x=await api('/api/job?id='+encodeURIComponent(id));setTab('import');$('import-panel').open=true;$('job-log').hidden=false;$('job-log').open=true;$('job-log').dataset.job=id;$('progress').textContent=JSON.stringify(x.job,null,2)+'\n\n'+x.log;$('job-log').scrollIntoView({block:'nearest'})}
+// Importprotokoll entfernen: Auftrag und import.log verschwinden, eine seitenlose Arbeitskopie ebenso.
+// Der Server bestaetigt das Verschieben; die Zeile verschwindet sofort aus der Ansicht, waehrend
+// loadLibrary() den vollstaendigen Stand nachzieht (die Bibliothek kann dafuer Sekunden brauchen).
+function dropEntry(id){
+ if(!currentLibrary)return;
+ for(const b of currentLibrary.books){
+  b.entries=b.entries.filter(x=>x.id!==id);
+  for(const n of Object.keys(b.page_entries||{})){
+   b.page_entries[n]=b.page_entries[n].filter(x=>x!==id);
+   if(!b.page_entries[n].length)delete b.page_entries[n];
+  }
+ }
+ currentLibrary.books=currentLibrary.books.filter(b=>b.entries.length);
+ currentLibrary.unassigned=(currentLibrary.unassigned||[]).filter(x=>x.id!==id);
+ renderLibrary(currentLibrary);
+}
+async function removeProtocol(e){
+ if(!confirm('Importprotokoll zu „'+(bookTitle(e)||'diesen Auftrag')+'“ entfernen?\n\nEntfernt werden der Auftrag mit seiner import.log und eine leere Arbeitskopie ohne Seiten. Eine Arbeitskopie mit importierten Seiten bleibt erhalten.'))return;
+ $('library-status').textContent='Importprotokoll wird entfernt …';
+ const x=await api('/api/job-delete',{id:e.id});
+ if($('job-log').dataset.job===e.id){$('job-log').hidden=true;delete $('job-log').dataset.job;$('progress').textContent=''}
+ $('library-status').textContent=x.empty_copy?'Importprotokoll und leere Arbeitskopie entfernt.':'Importprotokoll entfernt. Die Arbeitskopie bleibt erhalten.';
+ dropEntry(e.id);
+ await loadLibrary();
+}
 function schedulePoll(){clearTimeout(timer);timer=setTimeout(async()=>{try{const x=await api('/api/jobs');await loadLibrary();if(x.jobs.some(j=>j.status==='running'))schedulePoll()}catch(e){showError(e,'library-status')}},3000)}
 $('refresh').onclick=()=>loadLibrary().catch(e=>showError(e,'library-status'));
 $('browse').onclick=async()=>{try{const x=await api('/api/browse',{});if(x.pdf)$('pdf').value=x.pdf}catch(e){showError(e)}};
 $('adopt').onclick=async()=>{if(diagnosticsReadOnly()){$('importError').textContent=diagMessage;return}try{$('importError').textContent='';const j=await api('/api/adopt',{source:$('existing').value});await loadLibrary();const book=currentLibrary.books.find(b=>b.entries.some(e=>e.id===j.id));if(book){$('entries-'+book.sha256).open=true;$('entries-'+book.sha256).scrollIntoView({block:'center'})}}catch(e){showError(e)}};
 $('import').onclick=async()=>{if(diagnosticsReadOnly()){$('importError').textContent=diagMessage;return}try{$('importError').textContent='';const j=await api('/api/import',{pdf:$('pdf').value,pages:$('pages').value});await loadLibrary();await showProgress(j.id);schedulePoll()}catch(e){showError(e)}};
-async function openEntry(e,physical,target){
+async function openEntry(e,physical,target,focusUnit){
  if(prBusy||reviewSaving||$('pr-dialog').open)return;
  if(prEdit&&!confirm('Ungespeicherte Bearbeitung verwerfen?'))return;
  if(editorBusy||$('review-dialog').open)throw Error('Zuerst den laufenden Vorgang abschließen.');
@@ -252,13 +377,16 @@ async function openEntry(e,physical,target){
  $('knowledge').replaceChildren();$('image').removeAttribute('src');$('overlay').replaceChildren();$('selectedBox').textContent='Keine Markierung';chosenBox=null;chosenBoxKey='';chosenBoxOrigin=null;drawnBox=null;drawnBoxKey='';
  $('editor-state').textContent='';$('editor-result').textContent='';$('editor-text').value='';$('editor-formula-preview').replaceChildren();$('editor-table').replaceChildren();$('editor-row').hidden=true;$('editor-evidence').hidden=true;$('editor-history').replaceChildren();
  $('knowledge-panel').hidden=false;$('comparison-panel').hidden=true;$('integrated-editor').hidden=true;
+ $('search-context').textContent='Arbeitskopie '+e.id.slice(0,8)+' · '+(bookTitle(e)||'Titel unbekannt')+' · PDF-Seite '+Number(selected.id.slice(1));
  $('page').replaceChildren(...data.pages.map(p=>{const o=el('option','PDF-Seite '+Number(p.id.slice(1)));o.value=p.id;return o}));
  $('page').dataset.pages=JSON.stringify(data.pages);$('page').value=selected.id;fillNodes();buttonsOn(!!$('node').value);
  if(target==='compare'||target==='editor'){
   openDiagnostics();
   $(target==='editor'?'integrated-editor':'comparison-panel').scrollIntoView({block:'start'});
   await updateComparison(true);
- }else{await openPageReview(e,selected.id);if(fromDiagnostics)try{$('pr-legacy').focus({preventScroll:true})}catch(_e){}}
+ }else if(target==='search'){
+  setTab('search');$('query').focus({preventScroll:true});
+ }else{setTab('review');await openPageReview(e,selected.id,focusUnit);if(fromDiagnostics)focusPrLegacy()}
 }
 function fillNodes(preferred=''){
  const p=JSON.parse($('page').dataset.pages||'[]').find(x=>x.id===$('page').value);
@@ -429,7 +557,16 @@ function renderComparison(x,context){
 $('compare').onclick=selectionChanged;
 $('review').onclick=async()=>{if(diagnosticsReadOnly()){$('compare-status').textContent=diagMessage;return}try{let x=await api('/api/review',{run});let a=el('a','Gruppenübersicht (Altbestand) in neuem Tab öffnen');a.href=x.url+'#theme='+encodeURIComponent($('theme').value);a.target='_blank';a.rel='noopener';$('reviewlink').replaceChildren(a,el('span',' · Nach dem Review hierher zurückkehren.','small'));a.click()}catch(e){$('reviewlink').replaceChildren(el('span',e.message,'error'))}};
 
-function showKnowledge(items){let w=$('knowledge');w.replaceChildren();if(!items.length){w.append(el('p','Keine bestätigten Quellen gefunden.','small'));return}for(const x of items){let s=x.source,d=el('div',undefined,'candidate');d.append(el('strong',s.unit_id+' · Seite '+s.physical),el('pre',s.quote),el('p','PDF-SHA256: '+s.pdf_sha256+' · Bild: '+s.image_sha256,'small'),el('p','Region ['+s.region.join(', ')+'] · Review: '+s.reviewer+' · '+s.reviewed_at,'small'),el('p',s.region_derivation?'Regionsableitung: '+s.region_derivation:'Region ohne nachträgliche Koordinatenumrechnung','small'),el('p','Offene seitenbezogene Hinweise: '+(s.page_hints||[]).length+' · Gruppenhinweise: '+(s.group_hints||[]).length,'small'),el('pre',JSON.stringify({seitenhinweise:s.page_hints||[],gruppenhinweise:s.group_hints||[]},null,2)));w.append(d)}}
+function showKnowledge(items){let w=$('knowledge');w.replaceChildren();if(!items.length){w.append(el('p','Keine bestätigten Quellen gefunden.','small'));return}for(const x of items){let s=x.source,d=el('div',undefined,'candidate');d.append(el('strong',s.unit_id+' · Seite '+s.physical),el('pre',s.quote),el('p','PDF-SHA256: '+s.pdf_sha256+' · Bild: '+s.image_sha256,'small'),el('p','Region ['+s.region.join(', ')+'] · Review: '+s.reviewer+' · '+s.reviewed_at,'small'),el('p',s.region_derivation?'Regionsableitung: '+s.region_derivation:'Region ohne nachträgliche Koordinatenumrechnung','small'),el('p','Offene seitenbezogene Hinweise: '+(s.page_hints||[]).length+' · Gruppenhinweise: '+(s.group_hints||[]).length,'small'),el('pre',JSON.stringify({seitenhinweise:s.page_hints||[],gruppenhinweise:s.group_hints||[]},null,2)));knowledgeJump(d,s);w.append(d)}}
+// Sprung aus einem Treffer in die Fundstelle: wechselt in den Tab Seitenreview. Rein lesend, keine Freigabe.
+function knowledgeJump(card,s){
+ const match=/^(p\d{1,6})\/([A-Za-z0-9_.-]+)$/.exec(String(s.unit_id||'')),physical=Number(s.physical);
+ if(!activeEntry||!match||!Number.isInteger(physical)||physical<1)return;
+ const b=el('button','Im Seitenreview öffnen'),out=el('span','',' small');b.type='button';b.title='Öffnet PDF-Seite '+physical+' und aktiviert '+match[2];
+ b.onclick=()=>Promise.resolve().then(()=>openEntry(activeEntry,physical,'page',match[2])).then(()=>{out.textContent=''}).catch(err=>{out.textContent=err.message||String(err);out.className='error'});
+ card.append(b,out);
+}
+
 $('search').onclick=async()=>{const selected=run;try{let x=await api('/api/search',{run,query:$('query').value});if(selected===run)showKnowledge(x.results)}catch(e){if(selected===run)$('knowledge').replaceChildren(el('p',e.message,'error'))}};
 // Editor states and draft versions remain bound to the selected group.
 let editorView=null,editorKey='',editorInitialText='',editorGeneration=0,editorBusy=false;
@@ -542,6 +679,6 @@ $('source').onclick=async()=>{const selected=run;try{let x=await api('/api/sourc
   const entry=[...currentLibrary.books.flatMap(b=>b.entries),...currentLibrary.unassigned].find(e=>e.run_id===requested);
   if(!entry||page!==null&&!/^[1-9][0-9]{0,5}$/.test(page))throw Error('Verlinkte Review-Arbeitskopie oder Seite nicht verfügbar.');
   await openEntry(entry,page===null?undefined:Number(page),'page');
- }
+ }else if(TABS.includes(args.get('tab')))setTab(args.get('tab'));
 }catch(e){showError(e,'library-status')}})();
 </script><script src="/page-review.js"></script></body></html>

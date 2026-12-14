@@ -23,7 +23,7 @@ HTML=Path(__file__).with_name('q2f.html')
 ASSETS=(paths.webui_dir()/'assets').resolve()
 # Laufende Softwareversion: einmal beim Start aus den tatsaechlich geladenen Dateien.
 VERSION='4.0-h3.2'
-BUILD_FILES=('q2f.py','q2f.html','page-review.js','math-render.js')
+BUILD_FILES=('q2f.py','q2f.html','page-review.js','math-render.js', 'page-review.css')
 def build_digest(base=HTML.parent):
  d=hashlib.sha256()
  for name in BUILD_FILES:d.update(name.encode('utf8')+b'\0'+(Path(base)/name).read_bytes()+b'\0')
@@ -214,6 +214,24 @@ class App:
           'python':sys.version.split()[0],'port':self.port}
  def job(self,jid):return load(JOBS/valid_job_id(jid)/'job.json')
  def save(self,j):write(JOBS/j['id']/'job.json',j)
+ def forget(self,jid):
+  # Importprotokoll (Auftrag + import.log) in den Papierkorb legen: der Eintrag verschwindet
+  # aus der Bibliothek, die Review-Arbeitskopie unter RUNS/ bleibt unberuehrt.
+  jid=valid_job_id(jid);folder=JOBS/jid
+  if not (folder/'job.json').is_file():raise web._Problem(404,'Importprotokoll nicht gefunden')
+  j=load(folder/'job.json')
+  with self.lock:
+   if jid in self.running or (j.get('status')=='running' and process_alive(j)):
+    raise web._Problem(409,'Laufender Import kann nicht gelöscht werden')
+   target=JOBS/'.trash'/(jid+'-'+time.strftime('%Y%m%dT%H%M%S'))
+   target.parent.mkdir(parents=True,exist_ok=True)
+   shutil.move(str(folder),str(target))
+   # Eine Arbeitskopie ohne Seitenverzeichnis ist der Rest desselben abgebrochenen Imports;
+   # sie wandert mit in den Papierkorb statt als leerer Eintrag stehen zu bleiben.
+   copy=RUNS/jid;stub=False
+   if copy.is_dir() and not any(p.is_dir() and re.fullmatch('p[0-9]{6}',p.name) for p in copy.iterdir()):
+    shutil.move(str(copy),str(target/'review-copy'));stub=True
+  return {'deleted':jid,'moved_to':str(target.relative_to(JOBS)),'empty_copy':stub}
  def start(self,pdf,pages,existing=None,*,retry=None,manual=None,recover_only=False,fallback=None):
   import pdfplumber
   with self.lock:
@@ -320,7 +338,7 @@ class App:
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def send(self,status,data,typ='application/json; charset=utf-8'):
-  b=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode('utf8');self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");self.end_headers();self.wfile.write(b)
+  b=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode('utf8');self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");self.end_headers();self.wfile.write(b)
  def check(self,post=False):
   a=self.server.app
   if self.headers.get_all('Host')!=[a.host]:raise PermissionError('Host verweigert')
@@ -364,6 +382,7 @@ class Handler(BaseHTTPRequestHandler):
     # Queue-Uebersicht je Seite (rein lesend): Sprungziele fuer die naechste Queue-Seite.
     run=safe_run(q['run'][0]);self.send(200,triage_overview(run,triage_profile_param(q,'profile')))
    elif u.path=='/page-review.js':self.send(200,HTML.with_name('page-review.js').read_bytes(),'application/javascript; charset=utf-8')
+   elif u.path == '/page-review.css': self.send(200, HTML.with_name('page-review.css').read_bytes(), 'text/css; charset=utf-8')
    elif u.path=='/math-render.js':self.send(200,HTML.with_name('math-render.js').read_bytes(),'application/javascript; charset=utf-8')
    elif u.path=='/assets/mathjax-3.2.1.js':self.send(200,asset_path(u.path.rsplit('/',1)[1]).read_bytes(),'application/javascript; charset=utf-8')
    elif u.path=='/api/editor':self.send(200,a.q2g.editor_view(q['run'][0],q['page'][0],q['node'][0]))
@@ -389,6 +408,11 @@ class Handler(BaseHTTPRequestHandler):
     picked=subprocess.run([sys.executable,'-X','utf8','-B','-c',code],capture_output=True,text=True,encoding='utf8',timeout=300)
     if picked.returncode:raise web._BadRequest('Dateiauswahl fehlgeschlagen: '+picked.stderr[-500:])
     r={'pdf':picked.stdout.strip()}
+   elif self.path=='/api/job-delete':
+    if type(d) is not dict or set(d)!={'id'}:raise web._BadRequest('Ungültige Löschparameter')
+    try:jid=valid_job_id(d['id'])
+    except ValueError:raise web._BadRequest('Ungültige ID') from None
+    r=a.forget(jid)
    elif self.path=='/api/book-labels':
     if type(d) is not dict or set(d)!={'sha256','title','author'}:raise web._BadRequest('Ungültige Buchmetadaten')
     r=a.library.update(a.list_jobs(),d['sha256'],d['title'],d['author'])
