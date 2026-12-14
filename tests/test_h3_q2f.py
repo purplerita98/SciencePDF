@@ -130,6 +130,63 @@ class Q2FTiming(Q2FFixture):
         self.assertFalse(any(u['verification_class']=='verified_region' for u in q2e.collect_checked(self.run)['units']))
 
 
+class ImportProtocolDeletion(Q2FFixture):
+    """Importprotokoll loeschen: Auftrag + leere Arbeitskopie in den Papierkorb, echte Kopie bleibt."""
+
+    def post(self, suffix, data):
+        hdr = {'X-App-Token': self.token, 'Origin': self.url, 'Content-Type': 'application/json'}
+        with urlopen(Request(self.url + suffix, headers=hdr, data=json.dumps(data).encode()), timeout=30) as resp:
+            return json.load(resp)
+
+    def library(self):
+        with urlopen(Request(self.url + '/api/library', headers={'X-App-Token': self.token}), timeout=60) as resp:
+            return json.load(resp)
+
+    def protocol(self, ident, *, pages=False):
+        folder = self.root / 'jobs' / ident
+        folder.mkdir(parents=True, exist_ok=True)
+        doc = json.loads((FIXTURE / 'document.json').read_text(encoding='utf-8'))
+        job = dict(id=ident, run_id=ident, status='failed', pdf=doc.get('pdf'),
+                   sha256=doc.get('document_id'), started_ns=1, pages='1',
+                   page_states={'1': dict(status='failed', error='pepperOCR offline')})
+        (folder / 'job.json').write_text(json.dumps(job), encoding='utf-8')
+        (folder / 'import.log').write_text('Seite 1: offline\n', encoding='utf-8')
+        copy = self.root / 'review-runs' / ident
+        copy.mkdir()
+        shutil.copy2(FIXTURE / 'document.json', copy / 'document.json')
+        if pages:
+            shutil.copytree(FIXTURE / PAGE, copy / PAGE)
+        return folder, copy
+
+    def test_page_less_copy_is_not_listed(self):
+        stub = self.root / 'review-runs' / ('b' * 32)
+        stub.mkdir()
+        shutil.copy2(FIXTURE / 'document.json', stub / 'document.json')
+        listed = {e['id'] for b in self.library()['books'] for e in b['entries']} | \
+                 {e['id'] for e in self.library()['unassigned']}
+        self.assertIn(RUN, listed, 'Die echte Arbeitskopie muss gelistet bleiben')
+        self.assertNotIn(stub.name, listed, 'Seitenlose Arbeitskopie ist kein Bibliothekseintrag')
+
+    def test_delete_moves_protocol_and_empty_copy_to_trash(self):
+        ident = 'c' * 32
+        self.protocol(ident)
+        result = self.post('/api/job-delete', {'id': ident})
+        self.assertTrue(result['empty_copy'])
+        trash = next((self.root / 'jobs' / '.trash').iterdir())
+        self.assertEqual(sorted(p.name for p in trash.iterdir()), ['import.log', 'job.json', 'review-copy'])
+        self.assertFalse((self.root / 'jobs' / ident).exists())
+        self.assertFalse((self.root / 'review-runs' / ident).exists())
+        self.assertNotIn(ident, {e['id'] for b in self.library()['books'] for e in b['entries']})
+
+    def test_copy_with_pages_survives_deletion(self):
+        ident = 'd' * 32
+        _, copy = self.protocol(ident, pages=True)
+        result = self.post('/api/job-delete', {'id': ident})
+        self.assertFalse(result['empty_copy'])
+        self.assertTrue(copy.exists() and (copy / PAGE).is_dir(), 'Importierte Seiten bleiben erhalten')
+        self.assertIn(ident, {e['id'] for b in self.library()['books'] for e in b['entries']})
+
+
 class RegionProposals(unittest.TestCase):
     def test_multiline_unique_only_and_render_binding(self):
         sha='1'*64

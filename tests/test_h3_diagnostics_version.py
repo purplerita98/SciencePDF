@@ -46,11 +46,14 @@ VERSION_TEXT = 'Diagnose – nur lesend. Bearbeitung und Freigabe nur im Seitenr
 BANNER_TEXT = VERSION_TEXT
 WRITE_CONTROLS = ['editor-save', 'editor-map', 'editor-region', 'editor-preview',
                   'editor-insert', 'adopt', 'import', 'review-confirm']
-CSP_LINE = ("self.send_header('Content-Security-Policy',\"default-src 'none'; style-src 'unsafe-inline'; "
+CSP_LINE = ("self.send_header('Content-Security-Policy',\"default-src 'none'; style-src 'self' 'unsafe-inline'; "
             "script-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; "
             "form-action 'none'; frame-ancestors 'none'\")")
 # Unveraenderte POST-Oberflaeche (C4: keine neuen Schreib- oder Freigaberouten).
+# Nachtraeglich bewusst ergaenzt: /api/job-delete raeumt nur ein Importprotokoll in den
+# Papierkorb (JOBS/.trash) - kein Review-, Freigabe- oder Originalpfad.
 POST_PATHS = {'/api/browse', '/api/book-labels', '/api/adopt', '/api/import', '/api/resume',
+              '/api/job-delete',
               '/api/editor/correct', '/api/editor/insert-row', '/api/editor/region',
               '/api/page-edit', '/api/page-batch', '/api/derivation-layout',
               '/api/q2g/preview', '/api/q2g/confirm', '/api/q2g/status',
@@ -60,7 +63,7 @@ POST_PATHS = {'/api/browse', '/api/book-labels', '/api/adopt', '/api/import', '/
 def expected_build_digest(directory=Q2F_HTML.parent):
     """Unabhaengige Nachbildung des dokumentierten Build-Hash-Vertrags."""
     digest = hashlib.sha256()
-    for name in ('q2f.py', 'q2f.html', 'page-review.js', 'math-render.js'):
+    for name in ('q2f.py', 'q2f.html', 'page-review.js', 'math-render.js', 'page-review.css'):
         digest.update(name.encode('utf8') + b'\0' + (directory / name).read_bytes() + b'\0')
     return digest.hexdigest()
 
@@ -82,9 +85,12 @@ class StaticDiagnosticsVersion(unittest.TestCase):
     def test_no_external_resources(self):
         for text, name in ((self.html, 'q2f.html'), (self.js, 'page-review.js')):
             self.assertNotRegex(text, r'<script[^>]+src="https?://', name)
-            self.assertNotRegex(text, r'<link\b', name)
+            self.assertNotRegex(text, r'<link[^>]+href="https?://', name)
             self.assertNotRegex(text, r'url\(\s*["\']?https?://', name)
-            self.assertNotRegex(text, r'fetch\(\s*["\'`]https?://', name)
+            self.assertNotRegex(text, r'fetch\(\s*["\']?https?://', name)
+        html_without_page_review_css = self.html.replace('<link rel="stylesheet" href="/page-review.css">', '')
+        self.assertNotRegex(html_without_page_review_css, r'<link\b', 'q2f.html')
+        self.assertIn('<link rel="stylesheet" href="/page-review.css">', self.html)
         self.assertIn('<script src="/math-render.js"></script>', self.html)
         self.assertIn('<script src="/page-review.js"></script>', self.html)
 

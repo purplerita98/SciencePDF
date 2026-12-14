@@ -137,6 +137,10 @@ class Library:
         books, unassigned, labels = {}, [], self.overrides()
         for job in jobs:
             sha, doc, entry = self.entry(job)
+            # Eine Arbeitskopie ohne jede Seite ist der Rest eines abgebrochenen Imports:
+            # sie ist nicht pruefbar und wuerde die Bibliothek nur mit einem Geistereintrag fuellen.
+            if job.get('standalone') and not entry['pages']:
+                continue
             if not valid(SHA, sha):
                 unassigned.append(entry)
                 continue

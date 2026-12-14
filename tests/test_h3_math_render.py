@@ -29,7 +29,7 @@ Q2F_HTML = V4 / 'q2f.html'
 Q2F_PY = V4 / 'q2f.py'
 MATHJAX = ROOT / 'webui' / 'assets' / 'mathjax-3.2.1.js'
 
-CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
        "img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 URL = re.compile(r'(?:https?:)?//([A-Za-z0-9.-]+)')
