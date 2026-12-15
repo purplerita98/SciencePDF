@@ -14,7 +14,7 @@ V4 = ROOT / 'src' / 'sciencepdf' / 'pipeline' / 'v4'
 class SingleOutlinePath(unittest.TestCase):
     def setUp(self):
         self.js = (V4 / 'page-review.js').read_text(encoding='utf-8')
-        start = self.js.index('function prOutlinePanel(')
+        start = self.js.index('function prClassifyForm(')
         end = self.js.index('function prCandidatePanel(', start)
         self.panel = self.js[start:end]
 

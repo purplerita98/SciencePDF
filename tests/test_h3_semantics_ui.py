@@ -294,7 +294,7 @@ class StaticSemanticsUI(unittest.TestCase):
         self.assertIn('prClassifiable.has(u.kind)', self.js)
         # Das Gliederungsfeld haengt genau an diesem Filter.
         line = next((l for l in self.js.splitlines()
-                     if 'prOutlinePanel(u)' in l and 'prClassifiable' in l), '')
+                     if 'prPanelRow(u,pane,' in l and 'prClassifiable' in l), '')
         self.assertIn('prClassifiable.has(u.kind)', line)
 
     def test_classify_payload_carries_parent_and_never_invents_levels(self):
@@ -367,9 +367,10 @@ class BrowserSemanticsUI(Q2FFixture):
         opened = self.js("""(() => {
             const card = document.querySelector('.pr-card[data-id="%s"]');
             if (!card) return 'keine Karte';
-            const field = card.querySelector('.pr-outline');
-            if (!field) return 'kein Gliederungsfeld';
-            field.open = true; return 'ok';
+            const btn = [...card.querySelectorAll('.pr-panel-btn')]
+                .find(b => b.textContent === 'Gliederung');
+            if (!btn) return 'kein Gliederungsknopf';
+            btn.click(); return 'ok';
         })()""" % ident)
         self.assertEqual(opened, 'ok', 'Gliederungsfeld fehlt an %s' % ident)
         self.browser.wait("!!document.querySelector('.pr-edit')", label='Gliederungsformular offen')
@@ -407,11 +408,11 @@ class BrowserSemanticsUI(Q2FFixture):
         self.js("(() => {const a=document.getElementById('pr-actor');a.value='Isolated browser test';"
                 "a.dispatchEvent(new Event('input',{bubbles:true}))})()")
 
-        # (a) Listeneintrag traegt das Gliederungsfeld.
+        # (a) Listeneintrag traegt den Gliederungsknopf.
         self.assertTrue(self.js("""(() => {
             const card = document.querySelector('.pr-card[data-id="%s"]');
-            const field = card && card.querySelector('.pr-outline');
-            return !!field && /^Gliederung/.test(field.querySelector('summary').textContent);
+            return !!card && [...card.querySelectorAll('.pr-panel-btn')]
+                .some(b => b.textContent === 'Gliederung');
         })()""" % LIST_ITEM))
 
         # Vorbereitung: eine Ueberschrift wird zur Aufgabenueberschrift (Familie outline).
@@ -522,7 +523,7 @@ class BrowserSemanticsUI(Q2FFixture):
         self.assertEqual([event['operation'] for event in events], ['classify_unit'])
         self.assertIsNone(events[0]['unit'].get('level'), 'leeres Feld darf nicht als Zahl gesendet werden')
         self.assertEqual(self.state(LIST_ITEM)['level'], 1)
-        self.assertFalse(self.console_errors(), 'Konsolenfehler im Browser')
+        self.assertFalse(self.console_errors(), 'Konsolenfehler im Browser: %r' % self.console_errors())
 
 
 if __name__ == '__main__':

@@ -106,7 +106,7 @@ function activate(id){
  for(const c of $('pr-units').children){
   const active=c.dataset.id===id;c.classList.toggle('active',active);
   if(active)c.id='pr-active-unit';else if(c.id==='pr-active-unit')c.removeAttribute('id');
-  const pane=c.querySelector('.pr-candidates');if(pane){pane.hidden=!active;if(!active)pane.open=false}
+  if(!active)c.querySelector('.pr-panel-row')?.close?.()
   c.querySelector('.pr-title')?.setAttribute('aria-expanded',String(active));
  }
  const u=pr.units.find(x=>x.id===id);
@@ -114,6 +114,62 @@ function activate(id){
  else if(prCandidates?.unit!==u)void prLoadCandidates(u);
  paintRegion();prCenter();
 }
+// Karte zuklappen: Auswahl, Kandidatenstand und offene Panels zurueck auf Anfang.
+function prDeactivate(){
+ const id=prActive;if(!id)return;
+ prActive=null;prDrag=null;prCandidates=null;prClearLayout();
+ for(const c of $('pr-units').children){
+  c.classList.remove('active');
+  if(c.id==='pr-active-unit')c.removeAttribute('id');
+  c.querySelector('.pr-panel-row')?.close?.();
+  c.querySelector('.pr-title')?.setAttribute('aria-expanded','false');
+ }
+ paintRegion();
+}
+// Dokumentgliederung (A): read-only Ableitung aus den Kopfzeilen; Panel im Seitenreview.
+async function prOutlineShow(){
+ const panel=$('pr-outline-panel');if(!panel)return;
+ if(!panel.hidden){panel.hidden=true;return}
+ if(!pr||!pr.run){note('pr-status','Zuerst eine Seite öffnen; dann Gliederung abrufen.',true);return}
+ panel.hidden=false;panel.replaceChildren(el('p','Gliederung wird geladen …','small'));
+ try{
+  const data=await api('/api/outline?'+new URLSearchParams({run:pr.run}));
+  panel.replaceChildren(prOutlineRender(data));
+ }catch(e){
+  panel.replaceChildren(el('p','Gliederung nicht abrufbar: '+e.message,'small warn'));
+ }
+}
+function prOutlineRender(data){
+ const box=el('div',undefined,'pr-outline-doc'),nodes=data.nodes||[];
+ const head=el('div',undefined,'pr-outline-head');
+ head.append(el('strong','Gliederung (Dokument)'),
+  el('span',nodes.length+(nodes.length===1?' Knoten':' Knoten'),'small'));
+ box.append(head);
+ const list=el('div',undefined,'pr-outline-tree');
+ for(const node of nodes){
+  const row=el('button',node.title,'pr-outline-row lvl'+node.level);
+  row.type='button';row.dataset.page=node.page;
+  row.title=node.pages&&node.pages.length?'Seiten '+node.pages.join(', '):node.page;
+  row.onclick=()=>prOutlineJump(node.page);
+  list.append(row);
+ }
+ box.append(list);
+ const report=(data.report||{}),lines=[];
+ for(const page of report.pages_without_header||[])
+  lines.push(page.page+' ohne '+(page.expected==='chapter'?'Kapitel':'Abschnitt')+'-Kopfzeile');
+ for(const orphan of report.orphans||[])lines.push(orphan.title+' ohne Kapitel');
+ for(const dup of report.duplicates||[])
+  lines.push(dup.title+' mit Kapitelnummern '+dup.numbers.map(n=>n===null?'ohne':n).join(' / '));
+ box.append(lines.length?el('p','Bericht: '+lines.join(' · '),'small warn')
+  :el('p','Bericht: keine Lücken.','small'));
+ return box;
+}
+function prOutlineJump(page){
+ if(!page||!pr)return;
+ $('pr-outline-panel').hidden=true;
+ void openPageReview(pr.entry,page);
+}
+$('pr-outline-open').onclick=()=>prOutlineShow();
 function prCandidate(u){return prCandidates?.unit===u?prCandidates.selected:null;}
 function prPreviewBox(u){return prCandidate(u)?.box||prBox(u);}
 function prAdvisory(c){
@@ -173,7 +229,9 @@ function prCandidateCurrent(state){
         &&prTarget===state.page.page&&$('pr-page').value===state.page.page&&run===state.page.run&&!$('page-review').hidden;
 }
 async function prLoadCandidates(u){
- const pane=$('pr-active-unit').querySelector('.pr-candidates'),status=pane.querySelector('.pr-candidate-status');
+ const activeCard=$('pr-active-unit'),pane=activeCard&&activeCard.querySelector('.pr-candidates');
+ if(!pane){prCandidates=null;return}
+ const status=pane.querySelector('.pr-candidate-status');
  const options=pane.querySelector('.pr-candidate-options'),content=pane.querySelector('.pr-candidate-content');
  const wrap=pane.querySelector('.pr-candidate-wrap'),summary=wrap.querySelector('summary');
  const state={unit:u,page:pr,seq:prSeq,selected:null,options,content,status,open:null,pane,rows:null};prCandidates=state;
@@ -228,14 +286,16 @@ async function prLoadCandidates(u){
 // Einzeilige Zusammenfassung des eingeklappten Drawers: Anzahl der Kandidaten und was als Naechstes noetig ist.
 // Nur Anzeige; ein Vorschlag bleibt Orientierung und wird hier weder freigegeben noch als Region behauptet.
 function prDrawerLine(state,text){
- const summary=state.pane?.querySelector(':scope > summary');if(!summary)return;
+ const status=state.statusEl||state.pane?.querySelector('.pr-candidate-status');if(!status)return;
  if(text===undefined){
   const rows=state.rows||[],u=state.unit,usable=rows.filter(c=>prTier(c,u).kind==='complete'&&!prAdvisory(c)).length;
   const count=rows.length?rows.length+(rows.length===1?' Kandidat':' Kandidaten'):'keine Kandidaten';
   const next=u.source.bbox?'gespeicherte Region gilt':usable?'unbestätigt':'manuelle Zeichnung erforderlich';
   text=count+' · '+next+(state.selected?' · Kandidat '+state.selected.index+' angezeigt':'');
  }
- summary.textContent='Regionsvorschläge · '+text;
+ status.textContent=text;
+ if(state.button)state.button.dataset.count=String((state.rows||[]).length);
+ if(state.button)state.button.textContent='Regionsvorschläge'+((state.rows||[]).length?' ('+state.rows.length+')':'');
 }
 function prShowCandidate(state,c){
  prClearLayout();state.selected=c;if(state.rows)prDrawerLine(state);
@@ -243,17 +303,21 @@ function prShowCandidate(state,c){
  state.content.replaceChildren();
  if(c){
   const tier=prTier(c,state.unit);
-  state.content.append(el('p','Quellblöcke: '+c.ids.join(', ')+(prAdvisory(c)?'':' · Pixel: '+c.box.join(', ')),'small'));
-  // Herkunft: /api/compare liefert nur Angebote. Einen Prüfbeleg (Token) gibt es hier nie;
-  // die Anzeige behauptet deshalb "offered" und keinen Zeichenbeleg.
-  const origin=el('p','Herkunft: '+prOriginText('offered')+' · kein Tokenweg aus dieser Anzeige','pr-origin small warn');
-  origin.dataset.origin='offered';state.content.append(origin);
-  if(tier.label)state.content.append(el('p',tier.label,'pr-tier'));
+  // Eine Herkunftszeile statt drei gleichrangiger Absätze: Quellblöcke, Herkunft, Folge.
+  const meta=el('div',undefined,'pr-candidate-meta');
+  const row=(label,value)=>{const p=el('p',undefined,'pr-meta');
+   p.append(el('span',label,'pr-meta-label'),el('span',value,'pr-meta-value'));meta.append(p);return p};
+  row('Quellblöcke',c.ids.join(', ')+(prAdvisory(c)?'':' · Pixel '+c.box.join(', ')));
+  // Herkunft: /api/compare liefert nur Angebote. Einen Prüfbeleg (Token) gibt es hier nie.
+  const origin=row('Herkunft','angebotene Geometrie · kein Tokenweg aus dieser Anzeige');
+  origin.dataset.origin='offered';
+  if(tier.label)meta.append(el('p',tier.label,'pr-tier'));
   // Der offene Befund der Quellensuche ist selbst ein Ergebnis und bleibt sichtbar.
-  if(state.open)state.content.append(el('p','Offener Befund der Quellensuche: '+state.open+' · Es wird kein Regionsvorschlag angeboten; eine Region entsteht nur durch eigene Zeichnung am Original.','pr-open warn'));
+  if(state.open)meta.append(el('p','Offener Befund der Quellensuche: '+state.open,'pr-open warn'));
   // Huellen und Teilboxen sind Orientierung; pruefbar ist nur eine selbst aufgezogene Region.
-  // Grund und Dringlichkeit stehen in tier.label bzw. der Drawer-Zeile - hier nur die Folge plus Token.
-  if(['layout','shared','partial','divergent'].includes(tier.kind))state.content.append(el('p','Prüfbar ist ausschließlich eine selbst aufgezogene Region (manual_draw_required).','pr-manual-required warn'));
+  if(['layout','shared','partial','divergent'].includes(tier.kind))
+   meta.append(el('p','Prüfbar ist ausschließlich eine selbst aufgezogene Region (manual_draw_required).','pr-constraint'));
+  state.content.append(meta);
   if(c.segments?.length){
    const parts=el('ol',undefined,'pr-segments');
    if(prAdvisory(c)&&c.segments.length>1)parts.setAttribute('aria-label','Teilboxen in Lesereihenfolge');
@@ -317,21 +381,6 @@ async function prSaveRegion(u,box,reason,ids=null){
   else tail=' Region ist nicht unabhängig belegt; Freigabe bleibt gesperrt.';
  }catch(e){tail=' Beleg nicht abrufbar ('+e.message+'); Freigabe bleibt gesperrt.'}
  await changeUnit(u,'map',extra,null,tail);
-}
-function prOutlinePanel(u){
- // Der EINE Weg zur Gliederung: ein Formular in der Karte, erst beim Aufklappen gebaut.
- // Struktur (Typ, Ebene, gedruckte Zielseite, Einordnung) - kein Inhaltsfeld.
- const details=el('details',undefined,'pr-outline');details.open=false;
- const summary=el('summary',prOutlineSummary(u));
- const body=el('div',undefined,'pr-outline-body');
- details.append(summary,body);
- details.addEventListener('toggle',()=>{
-  if(details.open){
-   for(const other of document.querySelectorAll('.pr-outline[open]'))if(other!==details)other.open=false;
-   if(!body.childElementCount)prOutlineBuild(u,summary,body);
-  }else body.replaceChildren();
- });
- return details;
 }
 function prOutlineLabels(){
  const labels=new Map(),catalog=new Map();
@@ -422,17 +471,55 @@ function prClassifyForm(u,pane){
  pane.append(status);
  return {save,reset,status};
 }
-function prOutlineBuild(u,summary,body){
- body.classList.add('pr-edit');
+function prOutlineBody(u){
+ // Koerper des Gliederungsfelds; die Sichtbarkeit steuert die Panel-Zeile der Karte.
+ const body=el('div',undefined,'pr-outline-body pr-edit');
  const {save,reset}=prClassifyForm(u,body);
  const actions=el('div',undefined,'pr-outline-actions');actions.append(save,reset);
  body.append(actions);
- summary.textContent=prOutlineSummary(u);
+ return body;
+}
+// Zwei Knoepfe oeffnen ihre Karte in der Einheit (statt Balken mit Dropdown). Nur eine
+// Karte gleichzeitig offen; ein zweiter Klick schliesst sie wieder (Declutter).
+function prPanelRow(u,pane,classifiable){
+ const row=el('div',undefined,'pr-panel-row'),host=el('div',undefined,'pr-panel');
+ host.id='pr-panel-'+u.id;host.hidden=true;
+ // Der Kandidatenteil bleibt im DOM (Zustand und Belege haengen daran); das Gliederungs-
+ // formular wird erst beim Oeffnen gebaut.
+ const slotC=el('div',undefined,'pr-panel-slot');slotC.append(pane);slotC.hidden=true;
+ const slotO=el('div',undefined,'pr-panel-slot');slotO.hidden=true;
+ host.append(slotC,slotO);
+ const entries={candidates:{slot:slotC},outline:{slot:slotO,build:()=>prOutlineBody(u)}};
+ if(!classifiable)delete entries.outline;
+ const make=(kind,label)=>{
+  const b=button(label,()=>toggle(kind));b.type='button';b.className='pr-panel-btn';
+  b.dataset.panel=kind;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',host.id);
+  entries[kind].btn=b;row.append(b);return b;
+ };
+ make('candidates','Regionsvorschläge');
+ if(classifiable)make('outline','Gliederung');
+ pane.statusEl=pane.querySelector('.pr-candidate-status');pane.button=entries.candidates.btn;
+ let openKind=null;
+ function toggle(kind){
+  const same=openKind===kind;
+  for(const k in entries)entries[k].btn?.classList.toggle('is-open',!same&&k===kind);
+  for(const k in entries)entries[k].btn?.setAttribute('aria-expanded',String(!same&&k===kind));
+  slotC.hidden=true;slotO.hidden=true;host.hidden=true;
+  if(same){openKind=null;return}
+  openKind=kind;
+  const entry=entries[kind];
+  if(entry.build&&!entry.slot.childElementCount)entry.slot.append(entry.build());
+  entry.slot.hidden=false;host.hidden=false;
+ }
+ row.toggle=toggle;row.close=()=>{if(openKind)toggle(openKind)};row.host=host;row.entries=entries;
+ // Knopfzeile und Panel-Karte bleiben zusammen, damit das Panel unter den Knoepfen steht.
+ const block=el('div',undefined,'pr-panel-block');block.append(row,host);
+ return block;
 }
 function prCandidatePanel(u){
  // Drawer (<details>): eingeklappt mit einer Zeile; Kandidaten, Herkunft und Hinweise erst nach dem Aufklappen.
- const pane=el('details',undefined,'pr-candidates'),status=el('p','','pr-candidate-status small');
- pane.id='pr-candidates-'+u.id;pane.hidden=true;status.setAttribute('role','status');
+ const pane=el('div',undefined,'pr-candidates pr-panel-card'),status=el('p','','pr-candidate-status small');
+ pane.id='pr-candidates-'+u.id;status.setAttribute('role','status');
  const adopt=button('Region übernehmen',()=>{
   const state=prCandidates,c=prCandidate(u);
   if(!c||prAdvisory(c)||!prCandidateCurrent(state))return;
@@ -446,7 +533,7 @@ function prCandidatePanel(u){
   if(!c||!prCandidateCurrent(state))return;
   return prReviewRegion(u,{ids:c.ids});
  });
- adoptFreeze.className='pr-adopt-freeze';adoptFreeze.disabled=true;
+ adoptFreeze.className='pr-adopt-freeze pr-primary';adoptFreeze.disabled=true;
  adoptFreeze.title='Diesen Vorschlag prüfen und persönlich freigeben';
  // Primaeraktion: buildPage setzt den Knopf in die Aktionsleiste der Karte.
  const manual=button('Manuell korrigieren',()=>prMarkRegion(u));
@@ -467,8 +554,8 @@ function prCandidatePanel(u){
  }
  if(u.derivation_risk)body.append(el('p','Bruchnotation im Ableitungskontext: Original prüfen. Für die Layoutprüfung die Ableitung möglichst eng markieren.','warn'));
  const view=el('div',undefined,'pr-layout');view.setAttribute('aria-live','polite');body.append(view);
- pane.append(el('summary','Regionsvorschläge'),body);
- pane.manualButton=manual;pane.deriveButton=layout;
+ pane.append(body);
+ pane.manualButton=manual;pane.deriveButton=layout;pane.statusEl=status;
  return pane;
 }
 // Region selbst markieren: Fokus auf das Original. Der Hinweis steht genau einmal - in der Karte
@@ -616,16 +703,19 @@ function paintRegion(drag=null){
   b.hidden=!usable;b.disabled=prBusy||!prReady||!usable||unit.conflict||!unit.renderable}
  const active=$('pr-active-unit');
  if(active){
+  // Kandidatenknoepfe leben im Panel und sind erst gebaut, wenn es offen war.
   const adoptButton=active.querySelector('.pr-adopt');
-  adoptButton.disabled=!candidate||advisory||!prReady||prBusy||!u.renderable||u.conflict||tier?.kind==='partial'||tier?.kind==='divergent'||tier?.kind==='shared';
-  // Warum der Knopf sperrt, muss am Knopf stehen - nicht nur im Kleingedruckten des Drawers.
-  adoptButton.title=adoptButton.disabled
+  if(adoptButton){
+   adoptButton.disabled=!candidate||advisory||!prReady||prBusy||!u.renderable||u.conflict||tier?.kind==='partial'||tier?.kind==='divergent'||tier?.kind==='shared';
+   // Warum der Knopf sperrt, muss am Knopf stehen - nicht nur im Kleingedruckten.
+   adoptButton.title=adoptButton.disabled
     ?'Nur ein Vorschlag mit eigenem Textbezug lässt sich übernehmen. Hülle und Teilbox sind keine Region: Region selbst am Original aufziehen (m).'
     :'Vorschlag als Regionsvorschlag übernehmen (keine Freigabe).';
+  }
   const adoptFreeze=active.querySelector('.pr-adopt-freeze');
   if(adoptFreeze)adoptFreeze.disabled=!prReady||prBusy||!candidate;
-  active.querySelector('.pr-manual').disabled=!prReady||prBusy;
-  active.querySelector('.pr-derive').disabled=!prReady||prBusy||!box||advisory||!!prDrag;
+  const manualBtn=active.querySelector('.pr-manual');if(manualBtn)manualBtn.disabled=!prReady||prBusy;
+  const deriveBtn=active.querySelector('.pr-derive');if(deriveBtn)deriveBtn.disabled=!prReady||prBusy||!box||advisory||!!prDrag;
   for(const option of active.querySelectorAll('.pr-candidate-option'))option.disabled=!prReady||prBusy;
  }
  $('pr-batch').disabled=!prReady||!prSelected.size||prBusy;$('pr-batch').textContent='Auswahl persönlich freigeben ('+prSelected.size+')';
@@ -747,7 +837,9 @@ function buildPage(){
   if(u.role_family)card.dataset.family=u.role_family;
   const depth=(u.kind==='heading'||u.role_family==='entry')?Math.max(1,Math.min(6,u.level||1)):null;
   if(depth)card.style.setProperty('--pr-level',depth);
-  const title=button((i+1)+'. '+prLabel(u.role||u.proposed||u.kind)+(u.proposed&&!u.role?' (Vorschlag)':''),()=>activate(u.id));
+  // Zweiter Klick auf die aktive Karte schliesst sie wieder (Declutter).
+  const title=button((i+1)+'. '+prLabel(u.role||u.proposed||u.kind)+(u.proposed&&!u.role?' (Vorschlag)':''),
+    ()=>prActive===u.id?prDeactivate():activate(u.id));
   title.className='pr-title';title.setAttribute('aria-controls','pr-candidates-'+u.id);title.setAttribute('aria-expanded','false');
   // Der Zustand kommt vom Server (pending/proposed/confirmed/approved/partial/deferred/conflict/revoked);
   // die Karte behauptet keinen eigenen Zustand. "mapped" gibt es nicht mehr: eine gespeicherte
@@ -776,10 +868,9 @@ function buildPage(){
   // Der Originalausschnitt gehoert zur Karte, nicht in den Drawer.
   const evidence=el('div',undefined,'pr-evidence'),crop=el('canvas',undefined,'pr-crop');crop.hidden=true;evidence.append(crop);card.append(evidence);
   // Schicht 3 (Aktionsleiste): hoechstens drei Primaeraktionen; Rest im Menue.
+  // Zwei Knoepfe oeffnen ihre Karte in der Einheit: Kandidaten und Gliederung.
+  // Sie stehen unter der Aktionsleiste, damit die Aktionen an ihrem Platz bleiben.
   const pane=prCandidatePanel(u);
-  // Eigenes Feld fuer die Gliederung: Rollen-Buttons, Ebene und Eltern direkt in der Karte.
-  // Die Gliederung wird im Kartenformular bearbeitet (prOutlinePanel), nicht mehr im Menue.
-  if(prClassifiable.has(u.kind))card.append(prOutlinePanel(u));
   const row=el('div',undefined,'pr-actions pr-card-actions'), label=el('label','','pr-select'), chk=el('input');chk.type='checkbox';chk.className='pr-checked';chk.value=u.id;
   chk.onchange=()=>{if(chk.checked){if(prSelected.size>=12){note('pr-status','Höchstens zwölf Einheiten pro Bestätigung.',true);chk.checked=false;return;}prSelected.add(u.id);activate(u.id)}else prSelected.delete(u.id);paintRegion()};
   label.append(chk,document.createTextNode(' Für Freigabe auswählen'));
@@ -854,7 +945,7 @@ function buildPage(){
   // Leiste nach tatsaechlichem Bedarf: speichern -> bestaetigen -> freigeben.
   // Zeichnen und Textkorrektur liegen im Menue (seltener, aber jederzeit erreichbar).
   row.append(label,map,confirmUnit,freeze,more);
-  card.append(row,pane);
+  card.append(row,prPanelRow(u,pane,prClassifiable.has(u.kind)));
   // Metadaten bleiben lesbar, aber unterhalb von Inhalt und Aktionen.
   const notes=el('div',undefined,'pr-notes');
   if(u.section)notes.append(el('p','Abschnitt: '+u.section,'small'));

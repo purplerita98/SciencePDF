@@ -21,6 +21,10 @@ ROLE_GROUPS = (
     ('Listen', (('list_item', 'Listeneintrag', 'list', 1),)),
     ('Verzeichnis', (('contents', 'Inhaltsverzeichnis', 'outline', 1),
                      ('toc_entry', 'Verzeichniseintrag', 'entry', 1))),
+    # Kopfzeilen-Kontext: die gerade Seite traegt das Kapitel, die ungerade den Abschnitt.
+    # Eigene Rollen, damit die Gliederung semantisch gelesen wird (Alias: chapter/section).
+    ('Kopfzeilen-Kontext', (('chapter_header', 'Kapitel-Kopfzeile', 'margin', None),
+                            ('section_header', 'Abschnitts-Kopfzeile', 'margin', None))),
     ('Seitenelemente', (('running_header', 'Kopfzeile', 'margin', None), ('running_footer', 'Fußzeile', 'margin', None),
                         ('page_number', 'Seitenzahl (gedruckt)', 'margin', None))),
     ('Inhalt', (('body', 'Absatz / Fließtext', 'text', None), ('definition', 'Definition', 'text', None),

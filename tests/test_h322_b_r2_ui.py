@@ -263,7 +263,7 @@ class ProposedParent(Workbench):
         expect(expected).to_contain_text('keine Hierarchieänderung')
         self.assertEqual(card.locator('.pr-parent').count(), 0)
         self.assertIsNone(card.evaluate('element => element.dataset.parent ?? null'))
-        card.locator('summary', has_text='Gliederung').click()
+        card.get_by_role('button', name='Gliederung').click()
         parent = card.locator('select[aria-label="Übergeordnete Einheit"]')
         expect(parent).to_have_value('')
         self.assertEqual(len(web._events(self.runs[LANG], P55)), self.events[(LANG, P55)])

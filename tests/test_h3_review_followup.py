@@ -441,7 +441,7 @@ class FollowupChrome(FollowupFixture):
         card = page.locator('.pr-card[data-id="d0008"]')
         expect(card.locator('button').first).to_contain_text('Definition')
         page.locator('#pr-actor').fill('Isolierter Strukturtest')
-        card.locator('summary', has_text='Gliederung').click()
+        card.get_by_role('button', name='Gliederung').click()
         roles = card.get_by_label('Strukturtyp')
         self.assertTrue({'page_number','body','lemma','theorem','definition','toc_entry'} <= set(roles.locator('option').evaluate_all('xs=>xs.map(x=>x.value)')))
         expect(roles).to_have_value('definition')
