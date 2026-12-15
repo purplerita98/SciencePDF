@@ -165,10 +165,12 @@ def compare(run,page,node_id):
   result['candidates']=sorted(result['candidates'],key=lambda x:(x['rank'],-(x['score'] or 0),len(x['ids']),x['ids']))[:7]
  else:
   page_candidates=CandidatePage(view,ctl,source);result['candidates']=page_candidates.candidates(node_id)
-  # Anzeige-Wahrheit fuer den Client: deckt ein gematchter Textanker den Einheitstext mit genau
-  # diesen Bloecken vollstaendig, ist der Kandidat die Struktur der Einheit - keine Huelle.
-  for candidate in result['candidates']:
-   candidate['complete_native_anchor']=anchor_covers_node(ctl,blocks,node_id,candidate.get('ids'))
+  # Anzeige-Wahrheit getrennt von der Kandidaten-Geometrie: die Kandidatenliste bleibt
+  # byte-gleich zum gespeicherten Stand (Provenienz-Guard der Sample-Tests). Deckt ein
+  # gematchter Textanker den Einheitstext mit genau diesen Bloecken vollstaendig, ist der
+  # Kandidat die Struktur der Einheit - keine Huelle.
+  result['complete_native_anchor_ids']=[list(c['ids']) for c in result['candidates']
+                                        if anchor_covers_node(ctl,blocks,node_id,c.get('ids'))]
   result['source_candidates_open']=page_candidates.open_reason(node_id)
  return result
 

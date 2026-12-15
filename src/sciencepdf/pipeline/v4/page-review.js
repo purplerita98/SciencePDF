@@ -185,6 +185,10 @@ async function prLoadCandidates(u){
   status.textContent='Regionsvorschläge werden gesucht …';prDrawerLine(state,'werden gesucht …');
  try{
   const x=await api('/api/compare?'+new URLSearchParams({run:pr.run,page:pr.page,node:u.id}));
+  // Der Server nennt vollstaendig gedeckte Anker getrennt, damit die Kandidatenliste selbst
+  // unveraendert bleibt; die Anzeige bekommt das Merkmal hier auf ihrer Kopie.
+  const anchored=new Set((x.complete_native_anchor_ids||[]).map(ids=>ids.join()));
+  for(const c of x.candidates||[])c.complete_native_anchor=anchored.has((c.ids||[]).join());
   if(!prCandidateCurrent(state))return;
   state.open=x.source_candidates_open||null;
   if(x.page!==pr.page||x.node!==u.id||x.revision!==pr.revision||x.snapshot!==u.snapshot||x.image_sha256!==pr.image_sha256||x.size_px?.join()!==pr.size_px?.join()){
@@ -676,6 +680,8 @@ async function prPrefetchCandidates(){
    if(!prReady)break;
    try{
     const x=await api('/api/compare?'+new URLSearchParams({run:pr.run,page:pr.page,node:unit.id}));
+    const anchors=new Set((x.complete_native_anchor_ids||[]).map(ids=>ids.join()));
+    for(const c of x.candidates||[])c.complete_native_anchor=anchors.has((c.ids||[]).join());
     const first=(x.candidates||[])[0]||null;
     prPrefetch.set(unit.id,first&&Array.isArray(first.ids)&&Array.isArray(first.bbox)?first:null);
    }catch(e){prPrefetch.set(unit.id,null)}
