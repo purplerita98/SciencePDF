@@ -16,7 +16,8 @@ html:root:not([data-theme="light"]){
   --sp-action-ink:#0A0A0B;  /* Text auf der Primaeraktion */
   --sp-accent:#F43F5E;      /* Electric Coral: Fokus, aktive Karte */
   --sp-warn:#FB7185;        /* Coral Rose: Triage / Hinweis */
-  --sp-ok:#10B981;          /* Emerald: freigegeben */
+  --sp-ok:#10B981;          /* Emerald: freigegeben / mit Beleg */
+  --sp-caution:#F59E0B;     /* Amber: Region vorhanden, aber ohne Beleg */
   --sp-text:#FFFFFF;
   --sp-text-2:#A1A1AA;
   --sp-hover:#2A2A2D;
@@ -27,14 +28,14 @@ html:root:not([data-theme="light"]){
 }
 html:root[data-theme="light"]{
   --sp-canvas:#F5F5F7;--sp-panel:#FFFFFF;--sp-card:#FFFFFF;--sp-border:#D4D4D8;
-  --sp-action:#0A0A0B;--sp-action-ink:#F5F5F7;--sp-accent:#E11D48;--sp-warn:#BE123C;--sp-ok:#047857;
+  --sp-action:#0A0A0B;--sp-action-ink:#F5F5F7;--sp-accent:#E11D48;--sp-warn:#BE123C;--sp-ok:#047857;--sp-caution:#B45309;
   --sp-text:#0A0A0B;--sp-text-2:#52525B;--sp-hover:#EDEDF0;--sp-code:#F0F0F3;
   --sp-dot:rgb(0 0 0 / 9%);--sp-glass:rgb(255 255 255 / 72%);color-scheme:light;
 }
 @media (prefers-color-scheme:light){
   html:root:not([data-theme]){
     --sp-canvas:#F5F5F7;--sp-panel:#FFFFFF;--sp-card:#FFFFFF;--sp-border:#D4D4D8;
-    --sp-action:#0A0A0B;--sp-action-ink:#F5F5F7;--sp-accent:#E11D48;--sp-warn:#BE123C;--sp-ok:#047857;
+    --sp-action:#0A0A0B;--sp-action-ink:#F5F5F7;--sp-accent:#E11D48;--sp-warn:#BE123C;--sp-ok:#047857;--sp-caution:#B45309;
     --sp-text:#0A0A0B;--sp-text-2:#52525B;--sp-hover:#EDEDF0;--sp-code:#F0F0F3;
     --sp-dot:rgb(0 0 0 / 9%);--sp-glass:rgb(255 255 255 / 72%);color-scheme:light;
   }
@@ -48,6 +49,8 @@ html:root{
   --sp-warn-tint:color-mix(in srgb,var(--sp-warn) 13%,transparent);
   --sp-warn-line:color-mix(in srgb,var(--sp-warn) 38%,transparent);
   --sp-ok-tint:color-mix(in srgb,var(--sp-ok) 14%,transparent);
+  --sp-caution-tint:color-mix(in srgb,var(--sp-caution) 15%,transparent);
+  --sp-caution-line:color-mix(in srgb,var(--sp-caution) 45%,transparent);
   --sp-radius:12px;--sp-radius-s:10px;--sp-header:64px;
   /* Bestehende Q2F-Variablen (Inline-Skript, Dialoge) folgen der Palette. */
   --q-bg:var(--sp-canvas);--q-panel:var(--sp-panel);--q-fg:var(--sp-text);--q-muted:var(--sp-text-2);
@@ -129,7 +132,9 @@ label{display:block;margin:10px 0 4px;font-weight:600;font-size:13px;color:var(-
   backdrop-filter:blur(16px) saturate(140%);border-bottom:1px solid var(--sp-border);color:var(--sp-text);z-index:50}
 .app-brand{display:flex;align-items:baseline;gap:12px;min-width:0}
 .app-top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
-.app-top .app-version{margin:0;font:12px/1.2 var(--sp-mono);color:var(--sp-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34ch}
+.app-top .app-version{margin:0;font:12px/1.2 var(--sp-mono);color:var(--sp-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56ch;min-width:0}
+/* Unter 1280px bleibt die Kopfzeile eng: dort greift wieder die Kurzform mit Ellipse. */
+@media (max-width:1280px){.app-top .app-version{max-width:34ch}}
 .app-tabs{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
 .app-tabs [role=tab]{position:relative;min-height:44px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;
   background:transparent;border:1px solid transparent;color:var(--sp-text-2);white-space:nowrap}
@@ -275,18 +280,23 @@ label{display:block;margin:10px 0 4px;font-weight:600;font-size:13px;color:var(-
 #page-review #pr-viewport{flex:1;min-width:0;min-height:0;max-height:none;overflow:auto;outline-offset:-2px}
 #pr-image{box-shadow:0 0 0 1px var(--sp-border),0 14px 40px rgb(0 0 0 / 45%)}
 #pr-svg rect{fill:color-mix(in srgb,var(--sp-accent) 16%,transparent);stroke:var(--sp-accent);stroke-width:2}
-.pr-zoombar{position:absolute;right:22px;bottom:18px;z-index:5;display:flex;align-items:center;gap:4px;padding:5px;
-  background:var(--sp-glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--sp-border);
-  border-radius:14px;box-shadow:0 10px 30px rgb(0 0 0 / 40%)}
-.pr-zoombar button{min-width:40px;padding:0 12px;background:transparent;border-color:transparent}
-.pr-zoombar button:hover:not(:disabled){background:var(--sp-hover)}
+/* Zoomleiste: eigene Zeile zwischen Original und Meldungen. Feste Flaechen statt Glas,
+   damit die Bedienelemente nie ueber dem Seitentext liegen (kein Overlay, kein Blur). */
+.pr-zoombar{position:static;flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  margin:0;padding:8px 16px;background:var(--sp-panel);border-top:1px solid var(--sp-border);
+  border-radius:0;box-shadow:none}
+.pr-zoombar button{min-width:40px;padding:0 12px;background:var(--sp-card);border-color:var(--sp-border)}
+.pr-zoombar button:hover:not(:disabled){background:var(--sp-hover);
+  border-color:color-mix(in srgb,var(--sp-text-2) 45%,var(--sp-border))}
 .pr-zoombar output{min-width:52px;text-align:center;font:600 12.5px/1 var(--sp-mono);color:var(--sp-text-2)}
-#page-review #pr-messages{flex:none;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0;padding:8px 16px;
+#page-review #pr-messages{flex:none;display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin:0;padding:8px 16px;
   border:0;border-top:1px solid var(--sp-border);background:var(--sp-panel);font-size:13px}
-#pr-messages strong{font-size:12.5px;color:var(--sp-text-2);font-weight:600}
-#pr-status{flex:1;min-width:0;margin:0;max-height:12dvh}
+#pr-messages strong{flex:none;font-size:12.5px;color:var(--sp-text-2);font-weight:600}
+/* Eine Meldung je Zeile: der Dauerhinweis weicht, sobald eine Statuszeile etwas sagt. */
+#pr-status{flex:1 1 20rem;min-width:0;margin:0;max-height:8dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.45}
 #pr-status:empty::before{color:var(--sp-text-2)}
-#pr-messages .pr-hint{flex-basis:100%;margin:0;font-size:12px}
+#pr-messages:has(#pr-status:not(:empty)) .pr-hint{display:none}
+#pr-messages .pr-hint{flex-basis:100%;margin:0;font-size:11.5px;color:var(--sp-text-2)}
 #page-review #pr-dialog-slot{flex:none}
 #pr-dialog{border-radius:var(--sp-radius);box-shadow:0 18px 48px rgb(0 0 0 / 50%)}
 dialog{background:var(--sp-panel);color:var(--sp-text);border:1px solid var(--sp-border);border-radius:14px}
@@ -310,7 +320,26 @@ dialog::backdrop{background:rgb(0 0 0 / 58%)}
 /* -------------------------------------------------------- Einheitskarte (3 Schichten) */
 #pr-units .pr-card{position:relative;margin:0 0 12px;padding:0;background:var(--sp-card);border:1px solid var(--sp-border);
   border-radius:var(--sp-radius);overflow-wrap:anywhere;scroll-margin:12px}
-#pr-units .pr-card.active{border-left:3px solid var(--sp-accent)}
+/* Ampel der Region-Provenienz: ohne Region (rot) > ohne Beleg (amber) > mit Beleg (gruen).
+   Die Kartenkante traegt die Ampel, die aktive Karte bleibt am Akzent erkennbar. */
+#pr-units .pr-card[data-proof="none"]{border-left:3px solid var(--sp-warn)}
+#pr-units .pr-card[data-proof="unproven"]{border-left:3px solid var(--sp-caution)}
+#pr-units .pr-card[data-proof="attested"]{border-left:3px solid var(--sp-ok)}
+#pr-units .pr-card.active[data-proof]{outline:1px solid var(--sp-accent);outline-offset:-4px}
+.pr-proof{font-size:11.5px;font-weight:650;padding:3px 8px;border-radius:999px;white-space:nowrap;
+  border:1px solid transparent}
+.pr-proof[data-proof="none"]{color:var(--sp-warn);background:var(--sp-warn-tint);border-color:var(--sp-warn-line)}
+.pr-proof[data-proof="unproven"]{color:var(--sp-caution);background:var(--sp-caution-tint);
+  border-color:var(--sp-caution-line)}
+.pr-proof[data-proof="attested"]{color:var(--sp-ok);background:var(--sp-ok-tint);
+  border-color:color-mix(in srgb,var(--sp-ok) 45%,transparent)}
+/* Primaeraktion je Provenienzstufe: sie traegt die Ampelfarbe. */
+#pr-units .pr-freeze[data-proof="attested"]{background:var(--sp-ok);border-color:var(--sp-ok);
+  color:#04130d;font-weight:700}
+#pr-units .pr-freeze[data-proof="unproven"]{background:var(--sp-caution-tint);
+  border-color:var(--sp-caution-line);color:var(--sp-text)}
+#pr-units .pr-freeze[data-proof="none"]{background:var(--sp-warn-tint);border-color:var(--sp-warn-line);
+  color:var(--sp-text)}
 /* 1. Kopf: Nummer + Rolle links, Status und Triage rechts. */
 .pr-card-head{display:flex;align-items:center;gap:10px;padding:6px 12px 0 6px;min-height:46px}
 .pr-card .pr-title{flex:1 1 auto;min-width:0;justify-content:flex-start;text-align:left;padding:0 10px;background:transparent;
@@ -331,7 +360,10 @@ dialog::backdrop{background:rgb(0 0 0 / 58%)}
   color:var(--sp-warn);background:var(--sp-warn-tint);border:1px solid var(--sp-warn-line)}
 .pr-triage-badge[data-defect=page]{border-style:dashed}
 /* 2. Inhalt. */
-#pr-units .pr-content{padding:2px 16px 14px;font-size:14.5px;line-height:1.55;cursor:pointer;white-space:pre-wrap}
+#pr-units .pr-content{padding:6px 16px 12px;font-size:14.5px;line-height:1.55;cursor:pointer;white-space:pre-wrap;
+  text-align:left}
+#pr-units .pr-content>:first-child{margin-top:0}
+#pr-units .pr-content>:last-child{margin-bottom:0}
 .pr-content mjx-container,.pr-content .math,.pr-content .dmath{font-size:inherit;line-height:1.55}
 .pr-content .pr-heading{margin:.1em 0;font-weight:650;color:var(--sp-text);line-height:1.35}
 .pr-evidence{padding:0 16px}
@@ -347,12 +379,20 @@ dialog::backdrop{background:rgb(0 0 0 / 58%)}
 .pr-select:has(input:checked) input{accent-color:var(--sp-action-ink)}
 .pr-select:has(input:disabled){opacity:.42;cursor:not-allowed}
 .pr-select:has(input:focus-visible){outline:2px solid var(--sp-accent);outline-offset:2px}
-.pr-more{margin:0 0 0 auto}
-.pr-more[open]{flex-basis:100%;order:9}
-.pr-more[open]>summary{margin-left:auto}
-.pr-more-menu{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px;background:var(--sp-panel);
-  border:1px solid var(--sp-border);border-radius:var(--sp-radius-s)}
-.pr-more-menu button{min-height:38px;font-weight:550;background:transparent}
+/* Aktionsmenue: echtes Dropdown am Knopf statt einer Knopfwolke ueber die ganze Karte. */
+.pr-more{position:relative;margin:0 0 0 auto}
+.pr-more[open]{flex-basis:auto;order:0}
+.pr-more[open]>summary{margin-left:auto;border-color:var(--sp-accent)}
+.pr-more:not([open]) .pr-more-menu{display:none}
+.pr-more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:60;display:grid;gap:2px;
+  min-width:min(19rem,calc(100vw - 3rem));max-height:min(60dvh,30rem);overflow:auto;margin:0;padding:6px;
+  background:var(--sp-card);border:1px solid var(--sp-border);border-radius:var(--sp-radius-m);
+  box-shadow:0 18px 42px rgb(0 0 0 / 45%)}
+.pr-more-menu .pr-menu-head{margin:8px 10px 2px;font-size:10.5px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--sp-text-2)}
+.pr-more-menu .pr-menu-head:first-child{margin-top:2px}
+.pr-more-menu button{justify-content:flex-start;width:100%;min-height:36px;padding:0 10px;text-align:left;
+  font-weight:550;background:transparent;border-color:transparent}
 .pr-more-menu button:hover:not(:disabled){background:var(--sp-hover)}
 .pr-more-menu .pr-danger{color:var(--sp-warn)}
 /* Drawer: Regionsvorschlaege und Herkunft, standardmaessig zu. */
@@ -366,11 +406,40 @@ dialog::backdrop{background:rgb(0 0 0 / 58%)}
 .pr-drawer-body p{margin:0}
 .pr-candidate-wrap{margin:0}
 .pr-candidate-wrap>summary{cursor:pointer;color:var(--sp-text-2);font-size:13px;min-height:32px;display:flex;align-items:center}
-.pr-candidate-option{border-radius:var(--sp-radius-s);text-align:left;background:var(--sp-canvas);min-height:40px}
-.pr-candidate-option[aria-pressed=true]{outline:2px solid var(--sp-accent);outline-offset:-2px;background:var(--sp-accent-tint)}
-.pr-candidate-content pre{margin:6px 0}
+/* Kandidatenliste: eine ruhige Zeile je Vorschlag, Messwert rechts, Luft zwischen den Zeilen. */
+#pr-units .pr-candidate-status{margin:0;font-size:12.5px;line-height:1.45}
+#pr-units .pr-candidate-status:empty{display:none}
+.pr-candidate-options{display:grid;gap:8px;margin:10px 0 4px;max-height:15rem;overflow:auto;padding-right:2px}
+.pr-candidate-option{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;
+  padding:10px 12px;min-height:44px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;
+  text-align:left;background:var(--sp-card);border:1px solid var(--sp-hairline);border-radius:var(--sp-radius-s);
+  font-weight:600}
+.pr-candidate-option .small{flex:none;font-size:12px;line-height:1.4;font-weight:500;color:var(--sp-text-2);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.pr-candidate-option[aria-pressed=true]{outline:2px solid var(--sp-accent);outline-offset:-2px;
+  background:var(--sp-accent-tint);border-color:transparent}
+.pr-candidate-content{margin-top:6px;overflow:auto}
+.pr-candidate-content pre{margin:6px 0;max-height:10em;overflow:auto}
 .pr-origin,.pr-tier,.pr-open{margin:0}
 .pr-tier,.pr-proposed-parent{color:var(--sp-warn);font-weight:500}
+/* Eigenes Gliederungsfeld in der Karte: Rollen-Buttons, Ebene, Eltern. */
+.pr-outline{margin:10px 16px 0;padding-top:8px;border-top:1px solid var(--sp-hairline)}
+.pr-outline>summary{cursor:pointer;color:var(--sp-text-2);font-size:12.5px;min-height:30px;
+  display:flex;align-items:center;gap:6px}
+.pr-outline-body{display:grid;gap:6px;padding:6px 2px 4px}
+.pr-outline-body>p{margin:0;color:var(--sp-text-2);font-size:11.5px;letter-spacing:.02em}
+.pr-outline-roles{display:flex;flex-wrap:wrap;gap:6px}
+.pr-role{min-height:32px;padding:0 10px;font-size:12.5px;background:var(--sp-card);border:1px solid var(--sp-border)}
+.pr-role.is-set{background:var(--sp-accent-tint);border-color:var(--sp-accent);color:var(--sp-text);font-weight:650}
+.pr-outline-level{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pr-outline-level button{min-width:36px;min-height:32px}
+.pr-outline-level select{max-width:24rem;min-height:32px}
+.pr-level-value{font-size:12.5px;color:var(--sp-text-2);font-variant-numeric:tabular-nums}
+/* Sichtbarer Zeichen-Hinweis im Original (erscheint über „Region zeichnen“). */
+#pr-drawhint{position:absolute;inset-inline:0;top:0;margin:0;padding:6px 10px;z-index:3;
+  background:color-mix(in srgb,var(--sp-warn,#f59e0b) 18%,var(--sp-surface,#fff));
+  border-bottom:1px solid var(--sp-warn,#f59e0b);font-size:12.5px;line-height:1.35}
+#pr-svg.draw-armed{cursor:crosshair}
 .pr-notes{padding:0 16px 12px;display:grid;gap:4px}
 .pr-notes p{margin:0}
 .pr-notes:empty{display:none}

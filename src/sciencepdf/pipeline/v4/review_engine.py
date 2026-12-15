@@ -342,8 +342,13 @@ class ReviewEngine(web._Run):
                 reason='Persönlich geprüfte Originalregion im Seitenreview; keine Zellfreigabe.')
             item = self._prepare(page, payload, snap, projection, view, check_image=False,
                                  offers=region_offers, stored_region=stored)
-            self._reject_offered_region(page, g, item['bbox'], region_offers,
-                                        attested=item.get('region_attested') is True)
+            # Ein signierter Vorschau-Beleg ist die Pruefung: die Vorschau hat die Region
+            # bereits gegen die angebotene Huelle geprueft (fail-closed dort). Der geometrische
+            # Waechter gilt hier nur noch fuer den beleglosen `stored`-Pfad - genau wie in
+            # `act`, das bei vorhandenem Beleg ohne `offered` arbeitet.
+            if claim is None:
+                self._reject_offered_region(page, g, item['bbox'], region_offers,
+                                            attested=item.get('region_attested') is True)
             items.append(item)
         self._check_image(page,view['size_px'])
         event = self._bound_event(page,snap,projection,actor, BATCH,'approve_units')

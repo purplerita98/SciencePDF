@@ -5,7 +5,7 @@ import hashlib,hmac,json,math,re,secrets,threading,time
 from pathlib import Path
 from .review_engine import (ReviewEngine, checked, check_attestation, editable, matching_offered,
                             ORIGIN_BY_PROPOSAL, problem)
-from .review_gate import independent_box, origin_of_claim
+from .review_gate import anchor_covers_node, independent_box, origin_of_claim
 from .knowledge_store import classify
 from .structure_projection import INSERT, CORRECTION_ENGINE
 from .regions import bbox_ok,enclosing_box
@@ -172,13 +172,28 @@ class Controller:
    context=c.get('context') if type(c.get('context')) is dict else {}
    anchor=context.get('anchor_node')
    if type(anchor) is str and anchor!=node:shared=anchor;provenance['shared_anchor']=anchor
+   # Struktur der Gruppenreview: deckt ein *gematchter* Textanker den Einheitstext mit genau
+   # diesen Bloecken vollstaendig, ist die Blockbox die belegte Struktur der Einheit. Die
+   # Liniengeometrie der Extraktion (pdfplumber:*) beschreibt dann dieselbe Zeile und ist kein
+   # Ausschlussgrund. Gemeinsame Anker, Teilanker und mehrteilige Huellen bleiben gesperrt.
+   source_view=json.loads((run/page/'source/page.json').read_text(encoding='utf8'))
+   complete_anchor=bool(not shared and c.get('basis') in (None,'text_exact')
+                        and anchor_covers_node(control,source_view['blocks'],node,ids))
+   # Die Geometrie traegt Float-Pixel (z. B. 164.5/161.339), der Kandidatenkasten ist die
+   # eingeschlossene Ganzzahlbox. Ohne `enclosing_box` war der Vergleich "ist das die Blockbox?"
+   # immer wahr - jeder Kandidat galt dadurch als Huelle.
+   try:
+    block_box=list(enclosing_box(list(geometry[ids[0]]['bbox']),*size))
+   except (KeyError,TypeError,ValueError):block_box=None
    # Derived crops cannot extend the old directly confirmable full-block path.
    multi=(len(ids)>1 or len(segments)>1 or c.get('bbox_navigation_only') is True
           or c.get('basis') not in (None,'text_exact','text_similarity')
-          or list(box)!=list(geometry[ids[0]]['bbox']) or list(segments[0]['bbox'])!=list(geometry[ids[0]]['bbox'])
-          or any(s['method'].startswith(('pdfplumber:','render:')) for s in segments))
+          or block_box is None or list(box)!=block_box or list(segments[0]['bbox'])!=block_box
+          or (any(s['method'].startswith(('pdfplumber:','render:')) for s in segments)
+              and not complete_anchor))
+   if complete_anchor:provenance['complete_native_anchor']=True
   if manual_box is None and not multi:
-   source=json.loads((run/page/'source/page.json').read_text(encoding='utf8'));blocks=source['blocks'];block=next((b for b in blocks if b['id']==ids[0]),None)
+   source=source_view;blocks=source['blocks'];block=next((b for b in blocks if b['id']==ids[0]),None)
    if not block:problem(422,'Quellblock nicht gefunden')
    if n['kind']=='table':
     current={z['id']:z['text'] for z in v['nodes']}
@@ -224,8 +239,8 @@ class Controller:
   claim={'run':runid,'page':page,'group':node,'revision':v['revision'],'snapshot':g['snapshot'],'receipt':g['receipt'],'displayed':g['members'],'bbox':box,'provenance':provenance,'hashes':self.fingerprint(run,page),'issued':int(time.time())}
   reject_floats(claim)
   token={'claim':claim,'signature':hmac.new(self.secret,canon(claim),hashlib.sha256).hexdigest()} if actionable else None
-  if coincide:notice=('Diese Region ist keine unabhängige Zeichnung: sie ist %s. Eine Bestätigung ist nur für '
-                     'eine unabhängig am Original aufgezogene Region möglich.' % (reason or 'angebotene Geometrie'))
+  if coincide:notice=('Diese Region ist keine unabhängige Zeichnung: %s. Eine Bestätigung ist nur für '
+                        'eine unabhängig am Original aufgezogene Region möglich.' % (reason or 'angebotene Geometrie'))
   elif shared:notice=f'Gemeinsame Fundstelle mit {shared}: der Ausschnitt ist der Layoutanker dieser Einheit, unabhängig nicht belegt.'
   elif multi:notice='Unbestätigte Teilregionen in Lesereihenfolge. Die Hülle dient nur zur Navigation, nicht als Beleg für Zwischenräume.'
   else:notice='Region visuell prüfen; Gruppenfreigabe ist keine Zellverifikation.'

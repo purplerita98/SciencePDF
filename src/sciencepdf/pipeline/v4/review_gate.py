@@ -317,30 +317,73 @@ def independent_box(box, offered):
     if type(offered) not in (list, tuple):
         return False, 'Angebotene Regionen nicht prüfbar'
     hull = offered[0] if offered else None
+    # Mehrteilig heisst: mehr als EINE *verschiedene* Box. Huelle und Teilbox eines einzelnen
+    # Quellblocks sind identisch - dann gibt es keinen unbelegten Zwischenraum.
+    distinct = []
+    for candidate in offered:
+        if list(candidate) not in [list(seen) for seen in distinct]:
+            distinct.append(candidate)
+    single_part = len(distinct) <= 1
     for candidate in offered:
         if region_coincident(box, candidate):
             return False, 'identisch mit einer angebotenen Hülle oder Teilbox'
         if region_near(box, candidate):
             return False, 'nur wenige Pixel von einer angebotenen Hülle oder Teilbox entfernt'
-    if hull and (region_contains(hull, box) or region_contains(box, hull)):
-        return False, 'liegt ganz in der angebotenen Hülle oder umschließt sie'
+    if hull and region_contains(hull, box):
+        return False, 'liegt ganz in der angebotenen Hülle'
+    # Umschliessen ist erlaubt: die Huelle ist die Blockgeometrie, die Zeichnung ist die
+    # menschliche Region darum. Wer den ganzen Absatz umzieht, belegt den Absatz; wer nur
+    # einen Teil umzieht, liegt IN der Huelle und wird oben abgelehnt.
     return True, None
 
 
-def reject_offered(box, offered, *, attested=False):
+def anchor_covers_node(control, blocks, node_id, ids):
+    """Deckt ein *gematchter* Textanker den Knotentext mit genau diesen Bloecken vollstaendig?
+
+    Struktur der Gruppenreview: der Anker ist die Bindung aus der PDF-Textebene. Stimmen die
+    Blocktexte zusammengenommen wortgleich mit dem Einheitstext ueberein, dann beschreibt die
+    Blockbox die Einheit selbst - und nicht eine ungefaehre Fundstelle aus der Extraktion.
+    """
+    if not isinstance(ids, (list, tuple)) or not ids:
+        return False
+    anchors = [a for a in (control.get('anchors') or [])
+               if a.get('status') == 'matched' and a.get('node_id') == node_id]
+    covered = {a.get('block_id') for a in anchors if a.get('block_id')}
+    if not covered or set(ids) != covered:
+        return False
+    nodes = {n.get('id'): n for n in control.get('nodes') or []}
+    text = (nodes.get(node_id) or {}).get('text')
+    if not text:
+        return False
+    by_id = {b.get('id'): b for b in blocks or []}
+    joined = ' '.join(str((by_id.get(i) or {}).get('text') or '') for i in ids)
+    normalize = lambda s: ' '.join(str(s or '').split()).lower()
+    return normalize(joined) == normalize(text)
+
+
+def reject_offered(box, offered, *, attested=False, proposal=False):
     """Die Huelle ist kein Freigabebeleg: Koinzidenz bricht ab (422).
 
     Ein Vergleichsfehler darf hier nie als 'nichts angeboten' gelesen werden;
     die Beschaffung der angebotenen Boxen muss vorher fail-closed sein.
 
-    Grenze, bewusst dokumentiert: fuer eine *unbelegte* Clientbox ist der Filter
-    strenger als die Koinzidenz. Eine Verschiebung um 1-4 px (IoU faellt unter
-    0.97) und jede Containment-Beziehung sind ebenfalls Ablehnungsgruende - nur
+    `proposal=True` steht fuer `map`: der Schritt bucht hoechstens einen unbelegten
+    Vorschlag (`drawn`, `unattested_proposal`) und vergibt nichts. Eine eigene
+    Zeichnung am Original kann deckungsgleich mit der angebotenen Huelle oder einer
+    Teilbox ausfallen (einzeilige Einheit) - die Geometrie ist dort kein
+    Ablehnungsgrund, weil der Journal-Eintrag die Herkunft nennt und `check_origin`
+    jede Freigabe an eine attestierte Herkunft bindet.
+
+    Grenze, bewusst dokumentiert: fuer eine *unbelegte* Clientbox einer FREIGABE
+    ist der Filter strenger als die Koinzidenz. Eine Verschiebung um 1-4 px (IoU
+    faellt unter 0.97) und jede Containment-Beziehung sind Ablehnungsgruende - nur
     ein signierter Beleg (`drawn_attested`) darf so nah an eine angebotene
     Geometrie heran, weil die Vorschau sie dann selbst schon geprueft hat.
     """
     if type(offered) not in (list, tuple):
         problem(503, 'Angebotene Regionen nicht prüfbar: unerwartete Antwort')
+    if proposal and not attested:
+        return True
     hull = offered[0] if offered else None
     for candidate in offered:
         if region_coincident(box, candidate):
@@ -425,7 +468,10 @@ def check_confirmation(group, action, *, bbox=None, origin=None, claim=None, off
         # Referenz/ein gebundener Anker traegt seine Unabhaengigkeit ueber IDs und
         # Hashes (check_attestation), nicht ueber gezeichnete Pixel.
         if offered is not None and origin in ('drawn', 'drawn_attested'):
-            reject_offered(bbox, offered, attested=origin == 'drawn_attested')
+            # `map` bucht nur einen unbelegten Vorschlag; die Freigabe haengt an der
+            # attestierten Herkunft (check_origin) und nicht an Pixeln.
+            reject_offered(bbox, offered, attested=origin == 'drawn_attested',
+                           proposal=action == 'map')
     if claim is not None:
         check_attestation(claim, origin)
     if action == 'approve' and require_ack and not acknowledged:

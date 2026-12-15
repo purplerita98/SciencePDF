@@ -12,8 +12,8 @@ import traceback
 from .import_job import options
 from .pipeline import selection
 from sciencepdf.review.core.review import atomic_json
+from .review_gate import anchor_covers_node, check_route
 from .review_engine import ReviewEngine, reset_checked
-from .review_gate import check_route
 from .q2g import Controller as Q2GController, offered_regions
 from sciencepdf import paths
 ROOT=Path(__file__).resolve().parents[4]
@@ -165,6 +165,10 @@ def compare(run,page,node_id):
   result['candidates']=sorted(result['candidates'],key=lambda x:(x['rank'],-(x['score'] or 0),len(x['ids']),x['ids']))[:7]
  else:
   page_candidates=CandidatePage(view,ctl,source);result['candidates']=page_candidates.candidates(node_id)
+  # Anzeige-Wahrheit fuer den Client: deckt ein gematchter Textanker den Einheitstext mit genau
+  # diesen Bloecken vollstaendig, ist der Kandidat die Struktur der Einheit - keine Huelle.
+  for candidate in result['candidates']:
+   candidate['complete_native_anchor']=anchor_covers_node(ctl,blocks,node_id,candidate.get('ids'))
   result['source_candidates_open']=page_candidates.open_reason(node_id)
  return result
 
