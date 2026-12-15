@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 from . import q2e,knowledge_store,web
 from .book_library import Library
+from .document_outline import document_outline, outline_is_fresh, source_stats
 from .page_review import ROLE_GROUPS, present as present_page
 from .triage import CONTAINER_KINDS, PROFILES, evaluate_unit, informational_notes, page_meta_from_disk, triage_run, unit_from_nodes
 from . import derivation, page_timing
@@ -68,6 +69,25 @@ def triage_profile_param(query,key='triage_profile'):
  value=(query.get(key) or ['native'])[0]
  if value not in PROFILES:raise web._BadRequest('Unbekanntes Triage-Profil %r (erlaubt: %s)'%(value,', '.join(PROFILES)))
  return value
+
+def _outline_stats(root,pages):
+    """Mtime/Groesse der Quelldateien: billiger Cache-Schluessel ohne Inhalte zu lesen."""
+    root=Path(root);entries=[]
+    for name in ('document.json',):
+        path=root/name
+        if path.exists():
+            stat=path.stat();entries.append((name,stat.st_mtime_ns,stat.st_size))
+    for page in pages:
+        status=root/page/'status.json'
+        if status.exists():
+            stat=status.stat();entries.append((page+'/status.json',stat.st_mtime_ns,stat.st_size))
+        control=root/page/'control'
+        if control.is_dir():
+            for item in sorted(control.glob('*')):
+                if item.is_file():
+                    stat=item.stat();entries.append((page+'/control/'+item.name,stat.st_mtime_ns,stat.st_size))
+    return source_stats(entries)
+
 
 def _attach_triage(run_dir,page_id,payload,profile='native'):
  """Ergaenzt die Seitenantwort um die Triage-Einstufung je Einheit (rein lesend).
@@ -376,6 +396,28 @@ class Handler(BaseHTTPRequestHandler):
     if 'sha' in q and (len(q['sha'])!=1 or not re.fullmatch('[0-9a-f]{64}',q['sha'][0]) or hashlib.sha256(image_bytes).hexdigest()!=q['sha'][0]):raise web._BadRequest('Bildhash seit Vorschau verändert')
     self.send(200,image_bytes,'image/png')
    elif u.path=='/api/compare':self.send(200,compare(safe_run(q['run'][0]),q['page'][0],q['node'][0]))
+   elif u.path=='/api/outline':
+    # Dokumentgliederung: outline.json ist der Cache. Neu abgeleitet wird nur, wenn sich die
+    # Quelldateien (document.json, status.json, control/) geaendert haben.
+    e=a.q2g.engine(q['run'][0]);pages=e.pages();stats=_outline_stats(e.path,pages)
+    stored=web._object(web._read(e.path,'outline.json')) or {}
+    if outline_is_fresh(stored,stats):
+        self.send(200,dict(stored,cached=True))
+    else:
+        rows=[]
+        for page in pages:
+            view,snap,control=e.knowledge_snapshot(page)
+            data=present_page(view,snap,control,pages,source_artifact(e.path,page),
+                              (web._object(web._read(e.path,page,'status.json')) or {}).get('metrics'))
+            rows.append((page,data.get('units') or []))
+        derived=document_outline(rows)
+        payload=dict(schema='q2f-outline-1',run=Path(e.path).name,mode=derived['mode'],
+                     pages=list(pages),generated_at=int(time.time()),
+                     source={'stats':stats},nodes=derived['nodes'],report=derived['report'],
+                     cached=False)
+        try:(Path(e.path)/'outline.json').write_text(json.dumps(payload,ensure_ascii=False,indent=1),encoding='utf-8')
+        except OSError:pass
+        self.send(200,payload)
    elif u.path=='/api/page-review':
     e=a.q2g.engine(q['run'][0]);page=q['page'][0];pages=e.pages()
     if page not in pages:raise web._BadRequest('Seite nicht verfügbar')
