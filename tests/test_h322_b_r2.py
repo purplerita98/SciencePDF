@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IMPORTS = ROOT / 'ui-work/quality-q2f/review-runs'
 LANG = '02ea306d31f9498695ef6a1fd2a1781b'
 DALEN = '43da163a76cf4ac19ec8cb724a701415'
-P41, P42, P55 = 'p000041', 'p000042', 'p000055'
+P41, P42, P53, P55 = 'p000041', 'p000042', 'p000053', 'p000055'
 ACTOR = 'Isolated replay, not a human approval'
 
 
@@ -186,6 +186,24 @@ class PartialAnchors(Fixture):
         joined = [c for c in q2f.compare(self.runs[DALEN], P42, 'd0008')['candidates']
                   if len(c['ids']) > 1]
         self.assertEqual(joined, [])
+
+
+class CompleteAnchor(Fixture):
+    """Struktur der Gruppenreview: deckt ein gematchter Textanker den Einheitstext mit genau
+    einem Block vollstaendig, ist die Blockbox die belegte Struktur der Einheit.
+
+    Nutzerfall Seite 52: der einzige Kandidat ist ein pdfplumber-Textzeilen-Block; die
+    Extraktionsgeometrie gilt sonst als "nur Navigation". Der gematchte Anker belegt hier
+    aber, dass die Zeile den Einheitstext vollstaendig enthaelt - die Region ist belegbar.
+    """
+
+    def test_complete_anchor_block_is_attestable(self):
+        self.add_page(LANG, P53)
+        result = self.controller().preview(LANG, P53, 'd0002', ids=['b0002'])
+        self.assertTrue(result['actionable'], result['notice'])
+        self.assertIsNotNone(result['token'], result['notice'])
+        self.assertFalse(result['manual_draw_required'])
+        self.assertTrue(result['token']['claim']['provenance'].get('complete_native_anchor'))
 
 
 class JointMembers(Fixture):

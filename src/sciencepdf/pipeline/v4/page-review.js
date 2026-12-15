@@ -1,5 +1,7 @@
 'use strict';
 let pr=null, prSeq=0, prTarget=null, prActive=null, prDrag=null, prReady=false, prBusy=false, prEdit=null;
+// Region-Spezifikation (ids oder Box), fuer die die Vorschau bereits einen Beleg ausgestellt hat.
+const prAttested=new Map();
 const prBoxes=new Map(), prSelected=new Set();
 let prCandidates=null, prStale=false;
 // Herkunft einer Region: ausschliesslich Serverangabe, nie eine Behauptung der Anzeige.
@@ -42,6 +44,16 @@ function prParentLabel(id){
  return parent?prLabel(parent.role||parent.proposed||parent.kind)+' · '+prExcerpt(parent.text)+' · '+parent.id:id;
 }
 function prBox(u){return prBoxes.get(u.id)||u.source.bbox||u.suggestion||null}
+// Gespeicherte oder gezeichnete Region vorhanden? (Vorschlag allein zaehlt nicht)
+const prRegionOnly=u=>!!u.source?.bbox||prBoxes.has(u.id);
+// Ampel der Region-Provenienz: ohne Region (rot) > ohne Beleg (amber) > mit Beleg (gruen).
+// Sie steuert Kartenkante, Pille und die Farbe der Primaeraktion.
+function prProof(u){
+ const src=u.source||{};
+ if(src.region_attested===true)return {level:'attested',label:'mit Beleg'};
+ if(src.bbox||prBoxes.has(u.id))return {level:'unproven',label:'ohne Beleg'};
+ return {level:'none',label:'ohne Region'};
+}
 async function returnToPageReview(entry,page){
  if(pr&&entry&&pr.run===entry.run_id&&pr.page===page&&prTarget===page){$('page-review').scrollIntoView({block:'start'});return}
  if(!entry)throw Error('Keine Arbeitskopie für den Rückweg geladen.');
@@ -64,7 +76,7 @@ async function openPageReview(entry,page,focus,{afterWrite=false}={}){
  catch(e){if(my!==prSeq||runId!==run)return;throw e;}
  if(my!==prSeq||runId!==run)return;
  if(pageData.page!==page)throw Error('Falsche Seite geliefert. Freigabe gesperrt.');
- prClock=null;pr={...pageData,entry,run:runId};prEdit=null;prBoxes.clear();prSelected.clear();prActive=null;prReady=false;prDrag=null;
+ prClock=null;pr={...pageData,entry,run:runId};prEdit=null;prBoxes.clear();prSelected.clear();prPrefetch.clear();prActive=null;prReady=false;prDrag=null;
  const joint=$('pr-joint-dialog');if(joint?.open)joint.close();prJoint=null;
  if(!same)prSetZoom(100);
  $('page-review').hidden=false;$('comparison-panel').hidden=true;$('integrated-editor').hidden=true;
@@ -78,13 +90,13 @@ async function openPageReview(entry,page,focus,{afterWrite=false}={}){
   img.decode().then(()=>{
    if(my!==prSeq||prStale||prTarget!==page||$('pr-page').value!==page)return;
    prReady=pr.reviewable&&img.naturalWidth===pr.size_px?.[0]&&img.naturalHeight===pr.size_px?.[1];
-   if(prReady){$('pr-image').replaceWith(img);prStart();prCenter()}
+   if(prReady){$('pr-image').replaceWith(img);prStart();prCenter();void prPrefetchCandidates()}
    else note('pr-status','Originalbild nicht eindeutig gebunden. Freigabe gesperrt.',true);
    paintRegion();
   }).catch(()=>{if(my===prSeq){note('pr-status','Originalbild konnte nicht geprüft werden. Freigabe gesperrt.',true);paintRegion();}});
  }
  if($('page').querySelector(`option[value="${page}"]`)){$('page').value=page;fillNodes()}
- buildPage();if(focus&&pr.units.some(u=>u.id===focus))activate(focus);else $('page-review').scrollIntoView({block:'start'});
+ buildPage();void prPrefetchCandidates();if(focus&&pr.units.some(u=>u.id===focus))activate(focus);else $('page-review').scrollIntoView({block:'start'});
  // Queue-Uebersicht je Seite (Sprungziele) nachladen; ein Fehler blockiert das Review nicht.
  void prLoadTriageOverview();
 }
@@ -105,6 +117,9 @@ function activate(id){
 function prCandidate(u){return prCandidates?.unit===u?prCandidates.selected:null;}
 function prPreviewBox(u){return prCandidate(u)?.box||prBox(u);}
 function prAdvisory(c){
+ // Die Struktur der Einheit entscheidet, nicht die Extraktionsmethode: deckt ein gematchter
+ // Textanker den Einheitstext vollstaendig, ist der Kandidat die Einheit selbst (Serverflag).
+ if(c?.complete_native_anchor)return false;
  return !!(c&&(c.bbox_navigation_only||c.ids.length>1||(c.basis&&!['text_exact','text_similarity'].includes(c.basis))||
   c.segments?.length>1||c.segments?.some(s=>/^(pdfplumber|render):/.test(s.method))));
 }
@@ -130,6 +145,7 @@ function prScoreLabel(c){
 // Serverbefund vor JS-Nachbildung: was die Quelle als multi/shared/andere Basis meldet, gilt.
 function prServerLayout(c){return !!(c&&(c.bbox_navigation_only===true||(typeof c.basis==='string'&&!['text_exact','text_similarity'].includes(c.basis))))}
 function prTier(c,u){
+ if(c?.complete_native_anchor)return {kind:'complete',short:'',label:''};
  if(!c)return {kind:'none',short:'',label:''};
  const shared=typeof c.shared_anchor==='string'&&(!u||c.shared_anchor!==u.id)?c.shared_anchor:(u?prSharedAnchor(c,u):null);
  if(shared)return {kind:'shared',short:'gemeinsame Fundstelle '+shared,
@@ -138,7 +154,7 @@ function prTier(c,u){
  // JS-Nachbildung (auch vor Teilanker/Abweichung).
  if(prServerLayout(c))return {kind:'layout',basis:prBasis(c),
   short:(prBasis(c)||'Hülle')+', nur Orientierung',
-  label:'Serverbefund: '+(prBasis(c)==='Rastermarke'?'Rastermarke ohne Textbeleg':'kein belegter Textausschnitt')+(c.bbox_navigation_only?' · Hülle aus mehreren Teilen':'')+' · nur Orientierung, keine Region dieser Einheit.'};
+  label:'Serverbefund: '+(prBasis(c)==='Rastermarke'?'Rastermarke ohne Textbeleg':'kein belegter Textausschnitt')+(c.bbox_navigation_only?(c.ids.length>1?' · Hülle aus mehreren Teilen':' · abgeleitete Blockgeometrie ohne Textanker'):'')+' · nur Orientierung, keine Region dieser Einheit.'};
  // A single text block that does not reproduce the unit text is a fragment, not a region.
  const textBasis=c.basis==='text_exact'||c.basis==='text_similarity'||!c.basis;
  const text=prNormText(c.source_text),unit=u?prNormText(u.text):'';
@@ -148,7 +164,7 @@ function prTier(c,u){
   return {kind:'divergent',short:'Text weicht ab',
    label:'Text weicht vom Einheitstext ab · nur Orientierung, keine Region.'};
  }
- if(prAdvisory(c))return {kind:'layout',short:'Hülle, nur Navigation · nur Orientierung',
+ if(prAdvisory(c))return {kind:'layout',short:'Hülle, nur Navigation',
   label:'Hülle aus mehreren Teilen: nur Orientierung zur Navigation; die Teilboxen stehen in Lesereihenfolge, die Zwischenräume sind nicht belegt, eine Region ist das nicht.'};
  return {kind:'complete',short:'',label:''};
 }
@@ -169,12 +185,17 @@ async function prLoadCandidates(u){
   status.textContent='Regionsvorschläge werden gesucht …';prDrawerLine(state,'werden gesucht …');
  try{
   const x=await api('/api/compare?'+new URLSearchParams({run:pr.run,page:pr.page,node:u.id}));
+  // Der Server nennt vollstaendig gedeckte Anker getrennt, damit die Kandidatenliste selbst
+  // unveraendert bleibt; die Anzeige bekommt das Merkmal hier auf ihrer Kopie.
+  const anchored=new Set((x.complete_native_anchor_ids||[]).map(ids=>ids.join()));
+  for(const c of x.candidates||[])c.complete_native_anchor=anchored.has((c.ids||[]).join());
   if(!prCandidateCurrent(state))return;
   state.open=x.source_candidates_open||null;
   if(x.page!==pr.page||x.node!==u.id||x.revision!==pr.revision||x.snapshot!==u.snapshot||x.image_sha256!==pr.image_sha256||x.size_px?.join()!==pr.size_px?.join()){
    prStale=true;prReady=false;prClock=null;prSelected.clear();paintRegion();
    note('pr-status','Reviewstand geändert. Seite neu laden; Regionsübernahme und Freigabe gesperrt.',true);
-   status.textContent='Vorschläge gehören nicht zum angezeigten Stand.';prDrawerLine(state,'nicht aktuell · Seite neu laden');return;
+   // Der Grund steht in #pr-messages; die Karte nennt nur den naechsten Schritt und wiederholt ihn nicht.
+   status.textContent='Nicht aktuell.';prDrawerLine(state,'nicht aktuell · Seite neu laden');return;
   }
   const [width,height]=pr.size_px;
   const validBox=b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&b[0]>=0&&b[1]>=0&&b[2]<=width&&b[3]<=height&&b[0]<b[2]&&b[1]<b[3];
@@ -185,7 +206,8 @@ async function prLoadCandidates(u){
    if(segments!==undefined&&(!Array.isArray(segments)||segments.some(s=>!s||!validBox(s.bbox)||!Array.isArray(s.ids)||s.image_sha256!==x.image_sha256||s.physical!==Number(x.page.slice(1)))))return [];
    return [{...candidate,index:i+1,box:[Math.floor(b[0]),Math.floor(b[1]),Math.ceil(b[2]),Math.ceil(b[3])]}];
   });
-  status.textContent=rows.length?(u.source.bbox?rows.length+' unbestätigte Alternativen · die gespeicherte Region hat Vorrang.':rows.length+' unbestätigte Kandidaten · Ähnlichkeit ist kein Beleg für die richtige Fundstelle.'):'Keine geeigneten Regionsvorschläge gefunden. Region bei Bedarf manuell markieren.';
+  // Anzahl und Vorrang nennt bereits die Drawer-Zeile (prDrawerLine); hier steht nur der Befund.
+  status.textContent=rows.length?(u.source.bbox?'Die gespeicherte Region hat Vorrang vor diesen Alternativen.':'Unbestätigte Vorschläge · Ähnlichkeit ist kein Beleg für die richtige Fundstelle.'):'Keine geeigneten Regionsvorschläge gefunden. Region bei Bedarf manuell markieren.';
   wrap.hidden=!rows.length;state.rows=rows;prDrawerLine(state);
   if(rows.length){wrap.open=!u.source.bbox;summary.textContent='Alternative Vorschläge ('+rows.length+')'+(u.source.bbox?' · eingeklappt, gespeicherte Region gilt':'')}
   for(const c of rows){
@@ -221,7 +243,7 @@ function prShowCandidate(state,c){
  state.content.replaceChildren();
  if(c){
   const tier=prTier(c,state.unit);
-  state.content.append(el('p','Quellblöcke: '+c.ids.join(', ')+(prAdvisory(c)?' · Hülle aus mehreren Teilen':' · Pixel: '+c.box.join(', ')),'small'));
+  state.content.append(el('p','Quellblöcke: '+c.ids.join(', ')+(prAdvisory(c)?'':' · Pixel: '+c.box.join(', ')),'small'));
   // Herkunft: /api/compare liefert nur Angebote. Einen Prüfbeleg (Token) gibt es hier nie;
   // die Anzeige behauptet deshalb "offered" und keinen Zeichenbeleg.
   const origin=el('p','Herkunft: '+prOriginText('offered')+' · kein Tokenweg aus dieser Anzeige','pr-origin small warn');
@@ -230,7 +252,8 @@ function prShowCandidate(state,c){
   // Der offene Befund der Quellensuche ist selbst ein Ergebnis und bleibt sichtbar.
   if(state.open)state.content.append(el('p','Offener Befund der Quellensuche: '+state.open+' · Es wird kein Regionsvorschlag angeboten; eine Region entsteht nur durch eigene Zeichnung am Original.','pr-open warn'));
   // Huellen und Teilboxen sind Orientierung; pruefbar ist nur eine selbst aufgezogene Region.
-  if(['layout','shared','partial','divergent'].includes(tier.kind))state.content.append(el('p','manuelle Zeichnung erforderlich (manual_draw_required): dieser Vorschlag ist nur Orientierung. Prüfbar ist ausschließlich eine selbst aufgezogene Region.','pr-manual-required warn'));
+  // Grund und Dringlichkeit stehen in tier.label bzw. der Drawer-Zeile - hier nur die Folge plus Token.
+  if(['layout','shared','partial','divergent'].includes(tier.kind))state.content.append(el('p','Prüfbar ist ausschließlich eine selbst aufgezogene Region (manual_draw_required).','pr-manual-required warn'));
   if(c.segments?.length){
    const parts=el('ol',undefined,'pr-segments');
    if(prAdvisory(c)&&c.segments.length>1)parts.setAttribute('aria-label','Teilboxen in Lesereihenfolge');
@@ -244,11 +267,118 @@ function prShowCandidate(state,c){
   else if(c.source_text)state.content.append(el('pre',c.source_text));
  }
 }
-async function prSaveRegion(u,box,reason){
+// Signierter Vorschau-Beleg fuer eine Region: Kandidat ueber seine Block-IDs, eigene
+// Zeichnung ueber die Pixelbox. Der Beleg ist die Herkunft (candidate/drawn_attested);
+// ohne ihn bleibt ein Schritt unbelegter Vorschlag und eine Freigabe ist gesperrt.
+async function prRegionClaim(u,spec){
+ const x=await api('/api/q2g/preview',{run:pr.run,page:pr.page,node:u.id,
+   ids:spec.ids||null,manual_box:spec.ids?null:spec.box});
+ return {token:x.token||null,notice:x.notice||''};
+}
+// Region pruefen und in die ausdrueckliche Freigabe fuehren: die Vorschau stellt den Beleg aus
+// (drawn_attested/candidate), danach oeffnet sich der Bestaetigungsdialog. Bewusst KEIN
+// automatischer Schreibvorgang - das Bestaetigungsflag bleibt der Sammelfreigabe mit Haken.
+async function prReviewRegion(u,spec){
+ if(!prReady||prBusy||prActive!==u.id)return;
+ const ids=spec&&spec.ids?spec.ids:null,box=ids?null:(spec&&spec.box)||prBox(u);
+ let token=null,notice='';
+ prBusy=true;prTick();
+ try{
+  let proof=await prRegionClaim(u,ids?{ids}:{box});token=proof.token;notice=proof.notice;
+  // Ein Beleg wird erst ab `confirmed` ausgestellt. Eine frisch gezeichnete eigene Region
+  // (proposed) wird hier bestaetigt und erneut geprueft - die Freigabe selbst bleibt dem
+  // Dialog vorbehalten, der Zustandswechsel ist im Journal sichtbar.
+  if(!token&&!ids&&u.state==='proposed'){
+   prBusy=false;prTick();
+   await changeUnit(u,'confirm',{},null,'Region bestätigt; Freigabe wird vorbereitet.');
+   const fresh=pr.units.find(x=>x.id===u.id);
+   if(fresh&&fresh.state==='confirmed'){
+    prBusy=true;prTick();
+    const again=await prRegionClaim(fresh,{box});token=again.token;notice=again.notice;
+   }
+  }
+ }
+ catch(e){notice='Vorschau nicht möglich: '+e.message}
+ finally{prBusy=false;prTick();paintRegion()}
+ if(!token){unitNote(u.id,'Keine Freigabe: '+(notice||'kein unabhängiger Beleg'),true);return}
+ prAttested.set(u.id,ids?{ids}:{box});
+ prSelected.clear();prSelected.add(u.id);paintRegion();
+ $('pr-batch').click();
+}
+async function prSaveRegion(u,box,reason,ids=null){
  if(!prReady||prBusy||prActive!==u.id||!box)return;
  if(!actorFrom('pr-actor','pr-actor-error')){unitNote(u.id,'Region nicht gespeichert: Name / Kennung oben ergänzen.',true);return;}
  if(['approved','partial'].includes(u.state)&&!confirm('Die bestehende Freigabe dieser Einheit wird zurückgesetzt. Region trotzdem speichern?'))return;
- await changeUnit(u,'map',{bbox:box,reason});
+ // Beleg zuerst, dann schreiben: die Vorschau prueft die Unabhaengigkeit der Zeichnung.
+ const extra={bbox:box,reason};let tail='';
+ try{
+  const proof=await prRegionClaim(u,ids?{ids}:{box});
+  if(proof.token)extra.bbox=proof.token.claim.bbox,extra.claim=proof.token;
+  else tail=' Region ist nicht unabhängig belegt; Freigabe bleibt gesperrt.';
+ }catch(e){tail=' Beleg nicht abrufbar ('+e.message+'); Freigabe bleibt gesperrt.'}
+ await changeUnit(u,'map',extra,null,tail);
+}
+function prOutlinePanel(u){
+ const details=el('details',undefined,'pr-outline');
+ const labelSet=new Map();
+ for(const group of pr.role_groups||[])for(const item of group.roles)labelSet.set(item.id,item.label);
+ const label=u.role?(labelSet.get(u.role)||prParentLabel(u.role)):'ohne Rolle';
+ details.append(el('summary','Gliederung · '+label+(u.level?' · Ebene '+u.level:'')
+  +(u.parent?' · unter '+(labelSet.get(u.parent)||prParentLabel(u.parent)):'')));
+ const body=el('div',undefined,'pr-outline-body');
+ // Der Server verlangt fuer `classify_unit` immer role/level/target/text - nie Teilmengen.
+ const catalog=new Map();
+ for(const group of pr.role_groups||[])for(const item of group.roles)catalog.set(item.id,item);
+ const baseRole=()=>u.role||u.proposed||(u.kind==='heading'?'heading':'body');
+ const payload=(patch)=>Object.assign({
+  role:patch.role!==undefined?patch.role:baseRole(),
+  level:patch.level!==undefined?patch.level:(u.level??catalog.get(baseRole())?.default_level??1),
+  target:patch.target!==undefined?patch.target:(u.toc_target||''),
+  text:patch.text!==undefined?patch.text:u.text.replace(/^#{1,6}\s+/,'')},
+  patch.parent!==undefined?{parent:patch.parent}:{});
+ const write=(patch)=>changeUnit(u,'classify_unit',payload(patch));
+ // 1. Strukturtyp: Buttons statt Auswahlliste (nur die Familie der Einheit plus Gliederung).
+ const families=new Set([u.role_family, 'outline']);
+ const row=el('div',undefined,'pr-outline-roles');
+ for(const group of pr.role_groups||[]){
+  for(const item of group.roles){
+   if(!families.has(item.family))continue;
+   const b=el('button',item.label,'pr-role');b.type='button';
+   b.setAttribute('aria-pressed',String(u.role===item.id));
+   b.dataset.role=item.id;
+   if(u.role===item.id)b.classList.add('is-set');
+   b.onclick=()=>{if(prBusy)return;
+    const level=item.default_level??(u.level||1);
+    return write({role:item.id,level});};
+   row.append(b);
+  }
+ }
+ body.append(el('p','Strukturtyp','small'),row);
+ // 2. Ebene: schrittweise, ohne Zahlenfeld.
+ const steps=el('div',undefined,'pr-outline-level');
+ const minus=el('button','−');minus.type='button';minus.setAttribute('aria-label','Ebene verringern');
+ minus.disabled=!u.level||u.level<=1;
+ minus.onclick=()=>{if(prBusy||!u.level||u.level<=1)return;
+  return write({role:u.role||u.proposed||'body',level:u.level-1});};
+ const plus=el('button','+');plus.type='button';plus.setAttribute('aria-label','Ebene erhöhen');
+ plus.disabled=!u.level||u.level>=6;
+ plus.onclick=()=>{if(prBusy||!u.level||u.level>=6)return;
+  return write({role:u.role||u.proposed||'body',level:u.level+1});};
+ steps.append(el('span','Ebene '+(u.level??'–'),'pr-level-value'),minus,plus);
+ // 3. Eltern: Auswahl wie im Dialog, aber sichtbar in der Karte.
+ const parent=el('select');parent.setAttribute('aria-label','Übergeordnete Einheit');
+ const none=el('option','— keine —');none.value='';parent.append(none);
+ for(const other of pr.units){
+  if(other.id===u.id||!prHierarchy.has(other.role_family)||other.id===u.parent)continue;
+  const option=el('option',prParentLabel(other.id));option.value=other.id;parent.append(option);
+ }
+ if(u.parent){const keep=el('option',prParentLabel(u.parent));keep.value=u.parent;parent.append(keep)}
+ parent.value=u.parent||'';
+ parent.onchange=()=>{if(prBusy)return;return write({parent:parent.value});};
+ steps.append(parent);
+ body.append(el('p','Ebene und Einordnung','small'),steps);
+ details.append(body);details.open=false;
+ return details;
 }
 function prCandidatePanel(u){
  // Drawer (<details>): eingeklappt mit einer Zeile; Kandidaten, Herkunft und Hinweise erst nach dem Aufklappen.
@@ -257,15 +387,24 @@ function prCandidatePanel(u){
  const adopt=button('Region übernehmen',()=>{
   const state=prCandidates,c=prCandidate(u);
   if(!c||prAdvisory(c)||!prCandidateCurrent(state))return;
-  return prSaveRegion(u,c.box,'Regionsvorschlag im Seitenreview übernommen; Quellblöcke: '+c.ids.join(', ')+'. Keine Freigabe.');
+  return prSaveRegion(u,c.box,'Regionsvorschlag im Seitenreview übernommen; Quellblöcke: '+c.ids.join(', ')+'. Keine Freigabe.',c.ids);
  });
  adopt.className='pr-adopt';adopt.disabled=true;
+ // Kandidat pruefen und freigeben: die Vorschau attestiert die Block-IDs (Herkunft candidate).
+ // Das ist der frueher gewohnte Weg; ohne Beleg bleibt der Knopf wirkungslos und nennt den Grund.
+ const adoptFreeze=button('Prüfen und freigeben',()=>{
+  const state=prCandidates,c=prCandidate(u);
+  if(!c||!prCandidateCurrent(state))return;
+  return prReviewRegion(u,{ids:c.ids});
+ });
+ adoptFreeze.className='pr-adopt-freeze';adoptFreeze.disabled=true;
+ adoptFreeze.title='Diesen Vorschlag prüfen und persönlich freigeben';
  // Primaeraktion: buildPage setzt den Knopf in die Aktionsleiste der Karte.
  const manual=button('Manuell korrigieren',()=>prMarkRegion(u));
  manual.className='pr-manual';manual.title='Region im Original selbst aufziehen (m)';
  // Sekundaeraktion: buildPage setzt den Knopf in das Menue der Karte.
  const layout=button('Ableitungsstruktur prüfen',()=>prDerivation(u,pane));layout.className='pr-derive';layout.disabled=true;
- const actions=el('div',undefined,'pr-actions');actions.append(adopt);
+ const actions=el('div',undefined,'pr-actions');actions.append(adopt,adoptFreeze);
  // A stored region is the authoritative fact; unconfirmed alternatives are secondary.
  const wrap=el('details',undefined,'pr-candidate-wrap'),summary=el('summary','Alternative Vorschläge');
  const options=el('div',undefined,'pr-candidate-options');wrap.append(summary,options);wrap.hidden=true;
@@ -283,15 +422,17 @@ function prCandidatePanel(u){
  pane.manualButton=manual;pane.deriveButton=layout;
  return pane;
 }
-// Region selbst markieren: Fokus auf das Original, Hinweis im Drawer und in der Meldungszeile (Taste m).
+// Region selbst markieren: Fokus auf das Original. Der Hinweis steht genau einmal - in der Karte
+// (Drawer-Zeile und Kandidatenstatus) -, nicht zusaetzlich in #pr-messages.
 function prMarkRegion(u){
  if(!u||!prReady||prBusy)return;
  if(prActive!==u.id)activate(u.id);
  $('pr-viewport').focus();
  const text='Im Original die gewünschte Region neu aufziehen. Anschließend „Region speichern“ wählen.';
- const status=[...$('pr-units').children].find(c=>c.dataset.id===u.id)?.querySelector('.pr-candidate-status');
+ const card=[...$('pr-units').children].find(c=>c.dataset.id===u.id);
+ const status=card?.querySelector('.pr-candidate-status');
  if(status)status.textContent=text;
- note('pr-status',text);
+ if(card&&prCandidates?.unit===u)prDrawerLine(prCandidates,'Region im Original aufziehen · dann „Region speichern“');
 }
 async function prDerivation(u,pane){
  const state=prCandidates,box=prPreviewBox(u),out=pane.querySelector('.pr-layout');
@@ -341,10 +482,12 @@ function prClearLayout(){
  if(prCandidates){prCandidates.layoutRequest=(prCandidates.layoutRequest||0)+1;$('pr-active-unit')?.querySelector('.pr-layout')?.replaceChildren();}
 }
 function note(id,text,error=false){const p=$(id);p.textContent=text;p.classList.toggle('error',error);}
+// Eine Meldung, eine Stelle: die Karte traegt den Befund ihrer Einheit; #pr-status bekommt ihn nur,
+// wenn keine Karte da ist (z. B. Seite noch nicht aufgebaut) - nie beides gleichzeitig.
 function unitNote(id,text,error=false){
  const card=[...$('pr-units').children].find(c=>c.dataset.id===id),p=card?.querySelector('.pr-feedback');
- if(p){p.textContent=text;p.classList.toggle('error',error)}
- note('pr-status',text,error);
+ if(p){p.textContent=text;p.classList.toggle('error',error);return true}
+ note('pr-status',text,error);return false;
 }
 function actorFrom(id,errorId){
  const input=$(id),name=input.value.trim();
@@ -370,6 +513,16 @@ $('pr-zoom-in').onclick=()=>prSetZoom(prZoom+25);
 $('pr-zoom-out').onclick=()=>prSetZoom(prZoom-25);
 $('pr-zoom-fit').onclick=()=>prSetZoom(100);
 $('pr-center').onclick=prCenter;
+// Sichtbarer Einstieg zum Aufziehen einer Region: der Zeigemodus ist immer aktiv, dieser Knopf
+// nennt ihn, haelt den Hinweis sichtbar und sperrt nichts. Ohne aktive Einheit sagt er warum.
+function prArmDraw(){
+ if(!prReady){note('pr-status','Originalbild nicht gebunden. Region zeichnen gesperrt.',true);return;}
+ if(!prActive){note('pr-status','Zuerst eine Einheit in der Liste wählen; dann im Original ziehen.',true);return;}
+ $('pr-drawhint').hidden=false;
+ $('pr-viewport').focus();
+ prCenter();
+}
+$('pr-draw').onclick=()=>prArmDraw();
 function prCrop(canvas,box,limit=700){
  const [x,y,r,b]=box,scale=Math.min(1,limit/Math.max(r-x,b-y));
  canvas.width=Math.max(1,Math.round((r-x)*scale));canvas.height=Math.max(1,Math.round((b-y)*scale));
@@ -397,11 +550,31 @@ function paintRegion(drag=null){
  }
  // A suggestion or import anchor is orientation only: approval needs a saved or personally drawn region.
  const regionOnly=unit=>!!unit.source.bbox||prBoxes.has(unit.id);
- for(const check of $('pr-units').querySelectorAll('.pr-checked')){const unit=pr.units.find(x=>x.id===check.value);check.disabled=!prReady||!prBox(unit)||!regionOnly(unit)||!unit.actionable||prBusy||!!prCandidate(unit);check.checked=prSelected.has(check.value)}
- for(const b of $('pr-units').querySelectorAll('.pr-map')){const unit=pr.units.find(x=>x.id===b.closest('.pr-card').dataset.id);b.disabled=prBusy||!prReady||!!prCandidate(unit)||!regionOnly(unit);b.hidden=!prBoxes.has(unit.id)}
+ for(const check of $('pr-units').querySelectorAll('.pr-checked')){const unit=pr.units.find(x=>x.id===check.value);
+  // Eine gespeicherte/gezeichnete Region genuegt fuer die Auswahl; ein nur angezeigter Kandidat
+  // ist Orientierung und aendert die gebuchte Region nicht (prBox nimmt Speicher vor Kandidat).
+  check.disabled=!prReady||!prBox(unit)||!regionOnly(unit)||!unit.actionable||prBusy;check.checked=prSelected.has(check.value)}
+ for(const b of $('pr-units').querySelectorAll('.pr-map')){const unit=pr.units.find(x=>x.id===b.closest('.pr-card').dataset.id);b.disabled=prBusy||!prReady||!!prCandidate(unit)||!regionOnly(unit);b.hidden=!prBoxes.has(unit.id)&&unit.id!==prActive}
+ for(const b of document.querySelectorAll('#pr-draw'))b.disabled=prBusy||!prReady
+ // Ampel live nachziehen: eine gezeichnete Box hebt die Stufe sofort auf "ohne Beleg".
+ for(const card of $('pr-units').children){const unit=pr.units.find(x=>x.id===card.dataset.id);if(!unit)continue;
+  const proof=prProof(unit);card.dataset.proof=proof.level;
+  const pill=card.querySelector('.pr-proof');if(pill){pill.textContent=proof.label;pill.dataset.proof=proof.level}
+  const f=card.querySelector('.pr-freeze');if(f)f.dataset.proof=proof.level}
+ for(const b of $('pr-units').querySelectorAll('.pr-freeze')){const unit=pr.units.find(x=>x.id===b.closest('.pr-card').dataset.id);
+  // Ohne Region und ohne angezeigten Kandidaten gibt es nichts zu pruefen - Knopf bleibt weg.
+  const usable=!!prBox(unit)||!!prCandidate(unit)||!!prPrefetch.get(unit.id);
+  b.hidden=!usable;b.disabled=prBusy||!prReady||!usable||unit.conflict||!unit.renderable}
  const active=$('pr-active-unit');
  if(active){
-  active.querySelector('.pr-adopt').disabled=!candidate||advisory||!prReady||prBusy||!u.renderable||u.conflict||tier?.kind==='partial'||tier?.kind==='divergent'||tier?.kind==='shared';
+  const adoptButton=active.querySelector('.pr-adopt');
+  adoptButton.disabled=!candidate||advisory||!prReady||prBusy||!u.renderable||u.conflict||tier?.kind==='partial'||tier?.kind==='divergent'||tier?.kind==='shared';
+  // Warum der Knopf sperrt, muss am Knopf stehen - nicht nur im Kleingedruckten des Drawers.
+  adoptButton.title=adoptButton.disabled
+    ?'Nur ein Vorschlag mit eigenem Textbezug lässt sich übernehmen. Hülle und Teilbox sind keine Region: Region selbst am Original aufziehen (m).'
+    :'Vorschlag als Regionsvorschlag übernehmen (keine Freigabe).';
+  const adoptFreeze=active.querySelector('.pr-adopt-freeze');
+  if(adoptFreeze)adoptFreeze.disabled=!prReady||prBusy||!candidate;
   active.querySelector('.pr-manual').disabled=!prReady||prBusy;
   active.querySelector('.pr-derive').disabled=!prReady||prBusy||!box||advisory||!!prDrag;
   for(const option of active.querySelectorAll('.pr-candidate-option'))option.disabled=!prReady||prBusy;
@@ -485,14 +658,36 @@ $('pr-triage-profile').onchange=()=>{
  prTriageProfile=value;prTriageOverview=null;prTriageKey='';
  if(pr&&pr.entry&&!prBusy&&!entryLoading)void openPageReview(pr.entry,pr.page,prActive||undefined,{afterWrite:true})
    .catch(e=>note('pr-status','Triage-Profil nicht geladen: '+(e.message||String(e)),true));
- else if(pr)buildPage();
+ else if(pr){buildPage();void prPrefetchCandidates()}
 };
 $('pr-triage-next').onclick=()=>{
  const target=prNextQueuePage();
  if(!target){$('pr-triage-status').textContent='Keine Seite mit offenen Triage-Einträgen in dieser Arbeitskopie.';return}
- if(!pr||target===pr.page){$('pr-status').textContent='Keine weitere Seite mit offenen Triage-Einträgen.';return}
+ if(!pr||target===pr.page){note('pr-status','Keine weitere Seite mit offenen Triage-Einträgen.');return}
  prGo(target);
 };
+// Vorladen: erster Kandidat je Einheit, damit "Freigeben" auch auf nicht aktivierten Karten
+// traegt. Sequenziell (kein Burst), gecacht bis zum naechsten Seitenaufbau.
+const prPrefetch=new Map();
+let prPrefetchRunning=false;
+async function prPrefetchCandidates(){
+ if(prPrefetchRunning||!prReady)return;
+ prPrefetchRunning=true;
+ try{
+  const queue=pr.units.filter(u=>compareKinds.has(u.kind)&&(u.source_candidates||[]).length
+    &&!u.source.bbox&&!prPrefetch.has(u.id));
+  for(const unit of queue){
+   if(!prReady)break;
+   try{
+    const x=await api('/api/compare?'+new URLSearchParams({run:pr.run,page:pr.page,node:unit.id}));
+    const anchors=new Set((x.complete_native_anchor_ids||[]).map(ids=>ids.join()));
+    for(const c of x.candidates||[])c.complete_native_anchor=anchors.has((c.ids||[]).join());
+    const first=(x.candidates||[])[0]||null;
+    prPrefetch.set(unit.id,first&&Array.isArray(first.ids)&&Array.isArray(first.bbox)?first:null);
+   }catch(e){prPrefetch.set(unit.id,null)}
+  }
+ }finally{prPrefetchRunning=false;paintRegion()}
+}
 function buildPage(){
  const ok=pr.units.filter(u=>u.state==='approved').length;
  const book=currentLibrary?.books.find(b=>b.entries.some(e=>e.run_id===pr.run)), latest=book?.entries.find(e=>e.run_id===pr.run);
@@ -517,7 +712,12 @@ function buildPage(){
   // Schicht 1 (Kopf, eine Zeile): Nummer + Rolle links; Status-Pill und Triage-Badges rechts.
   // Grund-Badges nur für Einheiten, die die Triage zur Prüfung stellt.
   const head=el('div',undefined,'pr-card-head'),meta=el('div',undefined,'pr-head-meta');
-  meta.append(state);if(u.triage_decision==='review_required')meta.append(prTriageBadges(u));
+  const proof=prProof(u),proofPill=el('span',proof.label,'pr-proof');proofPill.dataset.proof=proof.level;
+  proofPill.title=proof.level==='attested'?'Region durch signierten Vorschau-Beleg gedeckt'
+   :proof.level==='unproven'?'Region vorhanden, aber nicht belegt – Freigabe braucht eine Prüfung'
+   :'Noch keine Region: Kandidat prüfen oder Region am Original zeichnen';
+  card.dataset.proof=proof.level;
+  meta.append(proofPill,state);if(u.triage_decision==='review_required')meta.append(prTriageBadges(u));
   head.append(title,meta);card.append(head);
   // Schicht 2 (Inhalt): gerenderter Text bzw. MathJax, ohne Metadaten dazwischen.
   const body=el('div',undefined,'pr-content');body.onclick=()=>activate(u.id);
@@ -528,8 +728,11 @@ function buildPage(){
   const evidence=el('div',undefined,'pr-evidence'),crop=el('canvas',undefined,'pr-crop');crop.hidden=true;evidence.append(crop);card.append(evidence);
   // Schicht 3 (Aktionsleiste): hoechstens drei Primaeraktionen; Rest im Menue.
   const pane=prCandidatePanel(u);
+  // Eigenes Feld fuer die Gliederung: Rollen-Buttons, Ebene und Eltern direkt in der Karte.
+  // Jeder Klick schreibt sofort ueber `classify_unit`; das Menue bleibt fuer Seltenes.
+  if(prClassifiable.has(u.kind))card.append(prOutlinePanel(u));
   const row=el('div',undefined,'pr-actions pr-card-actions'), label=el('label','','pr-select'), chk=el('input');chk.type='checkbox';chk.className='pr-checked';chk.value=u.id;
-  chk.onchange=()=>{if(chk.checked){if(prSelected.size>=12){$('pr-status').textContent='Höchstens zwölf Einheiten pro Bestätigung.';chk.checked=false;return;}prSelected.add(u.id);activate(u.id)}else prSelected.delete(u.id);paintRegion()};
+  chk.onchange=()=>{if(chk.checked){if(prSelected.size>=12){note('pr-status','Höchstens zwölf Einheiten pro Bestätigung.',true);chk.checked=false;return;}prSelected.add(u.id);activate(u.id)}else prSelected.delete(u.id);paintRegion()};
   label.append(chk,document.createTextNode(' Für Freigabe auswählen'));
   // „Region speichern“ erscheint nur, solange ein eigener Entwurf im Original gezeichnet ist (paintRegion).
   const map=el('button','Region speichern','pr-map');map.type='button';map.hidden=true;map.onclick=()=>{
@@ -541,23 +744,68 @@ function buildPage(){
    if(prCandidate(u))return;
    void prSaveRegion(u,prBox(u),'Originalregion im Seitenreview bearbeitet.');
   };
+  // Bestaetigen: Zustandsmaschine proposed -> confirmed (keine Freigabe).
+  const confirmUnit=el('button','Bestätigen','pr-confirm-unit');confirmUnit.type='button';
+  confirmUnit.title='Region bestätigen (Zustand confirmed, keine Freigabe)';
+  confirmUnit.onclick=()=>{if(prBusy)return;activate(u.id);return changeUnit(u,'confirm',{});};
+  confirmUnit.hidden=u.state!=='proposed';
+  // Primaer: Region pruefen und freigeben (der frueher gewohnte Weg). Speichern ohne Freigabe
+  // bleibt als Nebenweg im Menue - es belegt nichts und braucht einen zweiten Schritt.
+  const freeze=el('button','Freigeben','pr-freeze');freeze.type='button';freeze.hidden=true;
+  freeze.title='Region im Original prüfen; Freigabe im Dialog ausdrücklich bestätigen';
+  // Bevorzugt den angezeigten Kandidaten (Block-IDs), sonst die gezeichnete/gebuchte Box.
+  freeze.dataset.proof=prProof(u).level;
+  freeze.onclick=()=>{if(prBusy)return;activate(u.id);
+   const shown=prCandidate(u)||prPrefetch.get(u.id);
+   return prReviewRegion(u,shown?{ids:shown.ids}:{box:prBox(u)});};
+  // Altbestand: ein Vorschlag ohne Beleg kann aus `proposed` nicht freigegeben werden
+  // (Serverzustand). Der ehrliche Schritt ist zurueck auf offen - danach traegt die Pruefung.
+  if(u.state==='proposed'&&(u.source||{}).region_attested!==true){
+   freeze.textContent='Offen legen (Region neu prüfen)';
+   freeze.title='Altregion ohne Beleg: Vorschlag zurücknehmen, dann Region erneut prüfen';
+   freeze.dataset.proof=prProof(u).level;
+  freeze.onclick=()=>{if(prBusy)return;activate(u.id);
+    return changeUnit(u,'unmap',{reason:'Altregion ohne Beleg zurückgenommen; Region wird erneut geprüft.'});};
+  }
   const edit=button('Bearbeiten',()=>editorPanel(card,u,'correct'));edit.title='Einheit bearbeiten (e)';
   const more=el('details',undefined,'pr-more'),menu=el('div',undefined,'pr-more-menu'),toggle=el('summary','⋯');
   toggle.setAttribute('aria-label','Weitere Aktionen');toggle.title='Weitere Aktionen';more.append(toggle,menu);
+  const section=label=>menu.append(el('p',label,'pr-menu-head'));
   const remove=button('Entfernen',()=>{if(confirm('Einheit aus der Projektion entfernen? Historische Daten bleiben erhalten.'))return changeUnit(u,'remove_unit',{})});remove.className='pr-danger';
-  if(prClassifiable.has(u.kind))menu.append(button('Gliederung',()=>editorPanel(card,u,'classify_unit')));
-  if(prClassifiable.has(u.kind))menu.append(button('Gemeinsam korrigieren',()=>jointEditor(u)));
-  menu.append(button('Danach ergänzen',()=>editorPanel(card,u,'add_unit')),pane.deriveButton);
-  for(const part of u.editable_formulas||[])menu.append(button('Formel '+part.id+' korrigieren',()=>editorPanel(card,u,'correct_member',part)));
-  if(u.kind==='table')menu.append(button('Tabellenzeile einfügen',()=>editorPanel(card,u,'insert_table_row')));
-  // Widerruf braucht eine Begruendung (Server: 400 "Reason required"); ohne Grund wird nichts gesendet.
+  // Das Menue ist nach Zweck gruppiert (Freigabe / Region / Bearbeiten / Einheit), damit die
+  // vielen Aktionen nicht als ungeordnete Knopfwolke erscheinen.
+  section('Freigabe');
   if(['confirmed','approved','partial'].includes(u.state))menu.append(button('Freigabe zurücknehmen',()=>{
    const reason=window.prompt('Widerruf begründen (Pflicht):','');
    if(!reason||!reason.trim()){unitNote(u.id,'Widerruf nicht gesendet: Begründung fehlt (der Server verlangt sie).',true);return;}
    return changeUnit(u,'revoke',{reason:reason.trim()});
   }));
+  // Zustandsmaschine: ein gespeicherter Regionsvorschlag (`proposed`) wird bestaetigt
+  // (`confirmed`) und ist erst dann freigebbar. Ohne diesen Schritt bleibt er stehen.
+  if(u.state==='proposed')menu.append(button('Bestätigen (keine Freigabe)',()=>changeUnit(u,'confirm',{})));
+  // Zurueck auf "offen": hebt einen Vorschlag auf, damit die Region neu geprueft werden kann.
+  // `unmap` verlangt serverseitig eine Begruendung (TRANSITIONS.unmap.reason).
+  if(['proposed','confirmed'].includes(u.state))menu.append(button('Vorschlag zurücknehmen (offen)',
+   ()=>changeUnit(u,'unmap',{reason:'Vorschlag zurückgenommen; Region wird erneut geprüft.'})));
+  // Ohne Region freigeben: der einzige ehrliche Schritt fuer Einheiten, deren Quelle fehlt
+  // (Huelle/Teilbox ist kein Beleg). Das Journal nennt Grund und Quittung selbst.
+  if(u.state==='pending'&&u.source?.status==='missing')
+   menu.append(button('Ohne Region freigeben (Quelle fehlt, quittiert)',()=>changeUnit(u,'approve',{ack_missing_source:true})));
+  menu.append(map);
+  section('Bearbeiten');
+  menu.append(pane.manualButton,edit);
+  if(prClassifiable.has(u.kind))menu.append(button('Gliederung',()=>editorPanel(card,u,'classify_unit')));
+  if(prClassifiable.has(u.kind))menu.append(button('Gemeinsam korrigieren',()=>jointEditor(u)));
+  menu.append(button('Danach ergänzen',()=>editorPanel(card,u,'add_unit')),pane.deriveButton);
+  for(const part of u.editable_formulas||[])menu.append(button('Formel '+part.id+' korrigieren',()=>editorPanel(card,u,'correct_member',part)));
+  if(u.kind==='table')menu.append(button('Tabellenzeile einfügen',()=>editorPanel(card,u,'insert_table_row')));
+  section('Einheit');
   menu.append(remove);
-  row.append(label,edit,pane.manualButton,map,more);
+  // Reihenfolge nach Nutzung: Freigabe-Weg zuerst (276/315 Einheiten haben einen Kandidaten),
+  // dann eigene Region, dann Textkorrektur; der Rest bleibt im Menue.
+  // Leiste nach tatsaechlichem Bedarf: speichern -> bestaetigen -> freigeben.
+  // Zeichnen und Textkorrektur liegen im Menue (seltener, aber jederzeit erreichbar).
+  row.append(label,map,confirmUnit,freeze,more);
   card.append(row,pane);
   // Metadaten bleiben lesbar, aber unterhalb von Inhalt und Aktionen.
   const notes=el('div',undefined,'pr-notes');
@@ -569,7 +817,17 @@ function buildPage(){
   if(u.source_candidates_open)notes.append(el('p','Offener Befund der Quellensuche: '+u.source_candidates_open+' · Es wird kein Regionsvorschlag angeboten; eine Region entsteht nur durch eigene Zeichnung am Original.','pr-open warn small'));
   // A parent proposal is not hierarchy: show it separated and never prefill the parent select with it.
   if(u.proposed_parent)notes.append(el('p','Elternvorschlag (unbestätigt): '+prParentLabel(u.proposed_parent)+' · '+(u.parent_context?.basis==='bracketed_subtask'?'Teilaufgabe aus Klammer erkannt':u.parent_context?.basis||'nur Vorschlag')+' · keine Hierarchieänderung.','pr-proposed-parent small'));
-  if(u.conflict||!u.renderable||!u.actionable&&u.state!=='approved')notes.append(el('p','Freigabe gesperrt. Inhalt und Gruppe prüfen.','warn'));
+  // Zustandsabhaengiger Hinweis statt pauschalem "gesperrt": der Serverzustand bestimmt,
+  // welcher Schritt als Naechstes traegt.
+  if(u.conflict||!u.renderable)notes.append(el('p','Freigabe gesperrt. Inhalt und Gruppe prüfen.','warn'));
+  else if(u.state==='proposed'){
+   const belegt=(u.source||{}).region_attested===true;
+   notes.append(el('p',belegt
+    ?'Vorschlag mit belegter Region – noch keine Freigabe. Nächster Schritt: bestätigen, dann freigeben.'
+    :'Vorschlag ohne Beleg (Altbestand) – eine Freigabe braucht eine geprüfte Region. '
+     +'Nächster Schritt: „Offen legen“ und Region erneut prüfen.','warn'));
+  }else if(u.state==='pending'&&!u.actionable)notes.append(el('p','Freigabe gesperrt. Inhalt und Gruppe prüfen.','warn'));
+  else if(u.state==='pending'&&!prRegionOnly(u))notes.append(el('p','Noch keine Region: Kandidat prüfen oder Region am Original zeichnen.','small'));
   card.append(notes);
   const feedback=el('p','','pr-feedback small');feedback.setAttribute('role','status');
   card.append(feedback);return card;
@@ -649,7 +907,7 @@ function editorPanel(card,u,operation,part=null){
  card.append(pane);input.focus();
 }
 function fields(u){return {group_id:u.id,revision:pr.revision,snapshot:u.snapshot,receipt:u.receipt,displayed:u.members}}
-async function changeUnit(u,action,extra,pane=null){
+async function changeUnit(u,action,extra,pane=null,tail=''){
  if(prBusy)return;
  if(prStale){unitNote(u.id,'Nicht gespeichert: Seite zuerst neu laden.',true);prEditStatus(pane,'Nicht gespeichert: Seite zuerst neu laden.',true);return;}
  const actor=actorFrom('pr-actor','pr-actor-error');if(!actor){unitNote(u.id,'Nicht gespeichert: Name / Kennung oben ergänzen.',true);prEditStatus(pane,'Nicht gespeichert: Name / Kennung oben ergänzen.',true);return;}
@@ -663,12 +921,15 @@ async function changeUnit(u,action,extra,pane=null){
   prClock=null;
   committed=true;prEdit=null;await openPageReview(context.entry,context.page,u.id,{afterWrite:true});
   const message=(action==='map'?'Region gespeichert – keine Freigabe (Zustand proposed, Vorschlag).'
+    :action==='confirm'?'Bestätigt – Zustand confirmed (keine Freigabe).'
+    :action==='approve'?'Freigegeben ohne Region (Quelle fehlt, ausdrücklich quittiert).'
     :action==='correct'||action==='correct_units'?'Gespeichert – Zustand confirmed (bestätigt, NICHT freigegeben).'
-    :'Gespeichert. Betroffene Einheit ist nicht mehr freigegeben.')+prTimingMessage(result);
+    :'Gespeichert. Betroffene Einheit ist nicht mehr freigegeben.')+prTimingMessage(result)+tail;
   note('pr-status',message);unitNote(u.id,message);
  }catch(e){
   const message=(committed?'Gespeichert; Anzeige neu laden: ':e.status?'Nicht gespeichert: ':'Speicherstatus unklar. Vor erneutem Speichern die Seite neu laden: ')+e.message;
-  note('pr-status',message,true);unitNote(u.id,message,true);
+  // Eine Meldung, eine Stelle: die Karte traegt den Befund, #pr-status nur ohne Karte.
+  if(!unitNote(u.id,message,true))note('pr-status',message,true);
   // Der Dialog bleibt offen und zeigt den Backend-Befund (z. B. 422 Zyklische Rollenzuordnung) selbst an.
   prEditStatus(pane,message,true);
  }finally{prBusy=false;prTick();paintRegion()}
@@ -764,10 +1025,10 @@ $('pr-joint-actor').oninput=prJointPreview;$('pr-joint-save').onclick=prJointSav
 $('pr-svg').onpointerdown=e=>{if(!prReady||!prActive||prBusy||e.button!==0)return;prDrag=prPoint(e);$('pr-svg').setPointerCapture(e.pointerId)};
 $('pr-svg').onpointermove=e=>{if(prDrag)paintRegion(prRect(prDrag,prPoint(e)))};
 $('pr-svg').onpointercancel=()=>{prDrag=null;paintRegion()};
-$('pr-svg').onpointerup=e=>{if(!prDrag)return;const box=prRect(prDrag,prPoint(e));prDrag=null;if(box[2]-box[0]>=3&&box[3]-box[1]>=3){prBoxes.set(prActive,box);prSelected.delete(prActive);if(prCandidates?.unit.id===prActive)prShowCandidate(prCandidates,null)}paintRegion()};
+$('pr-svg').onpointerup=e=>{if(!prDrag)return;const box=prRect(prDrag,prPoint(e));prDrag=null;if(box[2]-box[0]>=3&&box[3]-box[1]>=3){prBoxes.set(prActive,box);prSelected.delete(prActive);$('pr-drawhint').hidden=true;if(prCandidates?.unit.id===prActive)prShowCandidate(prCandidates,null)}paintRegion()};
 function prGo(p){if(p&&!prBusy&&!$('pr-dialog').open&&!entryLoading)openPageReview(pr.entry,p).catch(e=>note('pr-status','Seitenreview nicht verfügbar. Freigabe gesperrt. '+e.message,true));else if(pr)$('pr-page').value=prTarget||pr.page;}
 $('pr-page').onchange=()=>prGo($('pr-page').value);$('pr-prev').onclick=()=>prGo(pr.pages[pr.pages.indexOf(pr.page)-1]);$('pr-next').onclick=()=>prGo(pr.pages[pr.pages.indexOf(pr.page)+1]);
-$('pr-unchecked').onclick=()=>{const start=pr.units.findIndex(u=>u.id===prActive),next=[...pr.units.slice(start+1),...pr.units.slice(0,start+1)].find(u=>u.state!=='approved');if(next){activate(next.id);[...$('pr-units').children].find(c=>c.dataset.id===next.id)?.scrollIntoView({block:'center'})}else $('pr-status').textContent='Keine ungeprüfte Inhaltseinheit auf dieser Seite.'};
+$('pr-unchecked').onclick=()=>{const start=pr.units.findIndex(u=>u.id===prActive),next=[...pr.units.slice(start+1),...pr.units.slice(0,start+1)].find(u=>u.state!=='approved');if(next){activate(next.id);[...$('pr-units').children].find(c=>c.dataset.id===next.id)?.scrollIntoView({block:'center'})}else note('pr-status','Keine ungeprüfte Inhaltseinheit auf dieser Seite.')};
 $('pr-add').onclick=()=>{const row=el('div');$('pr-units').append(row);editorPanel(row,pr.root_review,'add_unit');row.scrollIntoView({block:'center'})};
 $('pr-legacy').onclick=async()=>{
  if(diagnosticsReadOnly()||prBusy||prEdit||entryLoading||!pr||prTarget!==pr.page)return;
@@ -830,12 +1091,35 @@ $('pr-confirm').onclick=async()=>{
   $('pr-confirm-check').setAttribute('aria-invalid','true');$('pr-confirm-check').focus();return;
  }
  const selected=pr.units.filter(u=>prSelected.has(u.id));
- const units=selected.map(u=>({...fields(u),bbox:prBox(u)})), context=pr;
+ const context=pr;
  $('pr-actor').value=actor;$('pr-actor').removeAttribute('aria-invalid');note('pr-actor-error','');
  const timing=prSample();prBusy=true;prTick();let committed=false;
  $('pr-confirm').disabled=true;$('pr-cancel').disabled=true;
- note('pr-dialog-status','Freigabe wird gespeichert …');paintRegion();
  try{
+  // Je Einheit zuerst der signierte Vorschau-Beleg: ohne ihn ist die Freigabe gesperrt.
+  // Eine bereits bestätigte Einheit mit gebuchter Region bleibt der gespeicherte Zustand.
+  const units=[],unbelegt=[],bestatigen=[];
+  for(const u of selected){
+   // Der beleglose Kurzweg gilt nur, wenn die gebuchte Region auch belegt ist - sonst
+   // traegt die Freigabe die Herkunft 'drawn' und der Server verweigert sie zu Recht.
+   if(u.state==='confirmed'&&u.source?.bbox&&u.source.region_attested===true){
+    units.push({...fields(u),bbox:u.source.bbox});continue}
+   if(u.state==='proposed'&&u.source?.region_attested===true){bestatigen.push(u.id);continue}
+   // Der Dialog wiederholt die Vorschau mit genau der Spezifikation, die schon belegt wurde
+   // (Kandidat ueber IDs oder gezeichnete Box) - sonst faellt er auf die gebuchte Box zurueck.
+   let proof=null;
+   try{proof=await prRegionClaim(u,prAttested.get(u.id)||{box:prBox(u)})}catch(e){proof=null}
+   if(!proof||!proof.token){unbelegt.push(u.id);continue}
+   units.push({...fields(u),bbox:proof.token.claim.bbox,claim:proof.token});
+  }
+  if(bestatigen.length||unbelegt.length){
+   const parts=[];
+   if(unbelegt.length)parts.push('kein unabhängiger Beleg für '+unbelegt.join(', ')+' (Region selbst aufziehen oder ⋯ → Ohne Region freigeben)');
+   if(bestatigen.length)parts.push('zuerst bestätigen: '+bestatigen.join(', '));
+   note('pr-dialog-status','Keine Freigabe gespeichert: '+parts.join('; ')+'.',true);
+   return;
+  }
+  note('pr-dialog-status','Freigabe wird gespeichert …');paintRegion();
   const result=await api('/api/page-batch',{run:context.run,page:context.page,actor,confirmed:true,units,...timing});committed=true;prClock=null;
   $('pr-dialog').close();
   await openPageReview(context.entry,context.page,selected[0].id,{afterWrite:true});

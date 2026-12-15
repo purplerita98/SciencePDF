@@ -65,6 +65,43 @@ class RegionApprovalNeedsAttestation(unittest.TestCase):
         self.assertEqual(group['state'], 'confirmed')
 
 
+class ProposalBooksAnIndependentDrawing(unittest.TestCase):
+    """`map` bucht einen Vorschlag - und der belegt nichts.
+
+    Grenze: die Huelle/Teilbox ist kein Freigabebeleg, deshalb bleibt
+    `map_approve` fuer eine gezeichnete Naehe gesperrt. Ein *Vorschlag* dagegen
+    entsteht aus einer eigenen Zeichnung am Original und muss auch dann buchbar
+    sein, wenn die Hand wenige Pixel neben der angebotenen Geometrie landet -
+    sonst ist eine einzeilige Einheit ohne unabhaengige Zeichnung nie speicherbar.
+    """
+
+    HULL = [100, 100, 400, 140]
+    NEAR = [101, 100, 401, 140]
+
+    def test_map_books_a_drawn_box_near_the_offer(self):
+        chain = check_confirmation({'id': 'd1', 'state': 'pending'}, 'map', bbox=self.NEAR,
+                                   origin='drawn', offered=[self.HULL], region=True)
+        self.assertEqual(chain[-1], 'proposed')
+
+    def test_map_books_a_drawn_box_identical_to_the_offer(self):
+        chain = check_confirmation({'id': 'd1', 'state': 'pending'}, 'map', bbox=self.HULL,
+                                   origin='drawn', offered=[self.HULL], region=True)
+        self.assertEqual(chain[-1], 'proposed')
+
+    def test_map_approve_still_refuses_the_same_boxes(self):
+        # Eine Freigabe bleibt gesperrt - unabhaengig davon, wie nah die Box am Angebot liegt.
+        for box in (self.NEAR, self.HULL):
+            with self.assertRaises(web._Problem) as caught:
+                check_confirmation({'id': 'd1', 'state': 'pending'}, 'map_approve', bbox=box,
+                                   origin='drawn', offered=[self.HULL], region=True)
+            self.assertIn(caught.exception.status, (409, 422), box)
+
+    def test_map_without_offers_still_counts_as_proposal(self):
+        chain = check_confirmation({'id': 'd1', 'state': 'pending'}, 'map', bbox=self.NEAR,
+                                   origin='drawn', offered=None, region=True)
+        self.assertEqual(chain[-1], 'proposed')
+
+
 class LegacyJournalStaysReadable(unittest.TestCase):
     def test_unattested_region_never_exports_as_verified_region(self):
         legacy = {'id': 'd1', 'state': 'approved',
