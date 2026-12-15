@@ -292,13 +292,14 @@ class StaticSemanticsUI(unittest.TestCase):
         # Der alte harte Filter darf nicht mehr existieren.
         self.assertNotIn("['heading','paragraph'].includes(u.kind)", self.js)
         self.assertIn('prClassifiable.has(u.kind)', self.js)
-        # Der Gliederungsknopf haengt genau an diesem Filter.
-        line = next((l for l in self.js.splitlines() if 'Gliederung' in l and 'button(' in l), '')
+        # Das Gliederungsfeld haengt genau an diesem Filter.
+        line = next((l for l in self.js.splitlines()
+                     if 'prOutlinePanel(u)' in l and 'prClassifiable' in l), '')
         self.assertIn('prClassifiable.has(u.kind)', line)
 
     def test_classify_payload_carries_parent_and_never_invents_levels(self):
         self.assertTrue('parent:parent.value' in self.js, 'parent fehlt im classify-Payload')
-        spec = re.search(r'spec=\(\)=>\(\{text:input\.value,role:role\.value,(.*?)\}\)', self.js, re.S)
+        spec = re.search(r'spec=\(\)=>\(\{(.*?)\}\);', self.js, re.S)
         self.assertTrue(spec, 'classify-Payload nicht als spec() gefunden')
         body = spec.group(1) if spec else ''
         for key in ('level:', 'target:', 'parent:'):
@@ -362,8 +363,16 @@ class BrowserSemanticsUI(Q2FFixture):
         self.assertEqual(ok, 'ok', 'Knopf "%s" fehlt an %s' % (name, ident))
 
     def open_dialog(self, ident):
-        self.click(ident)
-        self.assertTrue(self.js("!!document.querySelector('.pr-edit')"), 'Gliederungsdialog fehlt')
+        # Die Gliederung wird im Kartenformular bearbeitet; Aufklappen ersetzt den alten Dialog.
+        opened = self.js("""(() => {
+            const card = document.querySelector('.pr-card[data-id="%s"]');
+            if (!card) return 'keine Karte';
+            const field = card.querySelector('.pr-outline');
+            if (!field) return 'kein Gliederungsfeld';
+            field.open = true; return 'ok';
+        })()""" % ident)
+        self.assertEqual(opened, 'ok', 'Gliederungsfeld fehlt an %s' % ident)
+        self.browser.wait("!!document.querySelector('.pr-edit')", label='Gliederungsformular offen')
         self.assertEqual(self.js("document.querySelector('.pr-edit select[aria-label=\"Strukturtyp\"]') && "
                                  "document.querySelector('.pr-edit select[aria-label=\"Übergeordnete Einheit\"]') "
                                  "? 'ok' : 'fehlt'"), 'ok')
@@ -384,7 +393,7 @@ class BrowserSemanticsUI(Q2FFixture):
     def save(self):
         self.js("""(() => {
             const pane = document.querySelector('.pr-edit');
-            [...pane.querySelectorAll('button')].find(b => b.textContent === 'Speichern (keine Freigabe)').click();
+            [...pane.querySelectorAll('button')].find(b => b.textContent === 'Gliederung speichern').click();
         })()""")
 
     def events(self):
@@ -398,10 +407,11 @@ class BrowserSemanticsUI(Q2FFixture):
         self.js("(() => {const a=document.getElementById('pr-actor');a.value='Isolated browser test';"
                 "a.dispatchEvent(new Event('input',{bubbles:true}))})()")
 
-        # (a) Listeneintrag hat den Gliederungsknopf.
+        # (a) Listeneintrag traegt das Gliederungsfeld.
         self.assertTrue(self.js("""(() => {
             const card = document.querySelector('.pr-card[data-id="%s"]');
-            return !!card && [...card.querySelectorAll('button')].some(b => b.textContent === 'Gliederung');
+            const field = card && card.querySelector('.pr-outline');
+            return !!field && /^Gliederung/.test(field.querySelector('summary').textContent);
         })()""" % LIST_ITEM))
 
         # Vorbereitung: eine Ueberschrift wird zur Aufgabenueberschrift (Familie outline).
@@ -480,9 +490,10 @@ class BrowserSemanticsUI(Q2FFixture):
         self.assertEqual(self.state(LIST_TASK)['parent'], None)
         self.assertEqual(len(self.events()), 2, 'Fehlerfall hat trotzdem geschrieben')
 
-        # Abbrechen schliesst den Dialog ohne Aenderung.
-        self.click(LIST_TASK, 'Abbrechen')
-        self.assertFalse(self.js("!!document.querySelector('.pr-edit')"))
+        # Zurücksetzen verwirft die Auswahl ohne Aenderung.
+        before_reset = len(self.events())
+        self.click(LIST_TASK, 'Zurücksetzen')
+        self.assertEqual(len(self.events()), before_reset, 'Zurücksetzen hat geschrieben')
 
         self.assertFalse([entry for entry in self.console_errors() if entry.startswith('exception:')],
                          'JS-Ausnahme im Browser')

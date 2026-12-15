@@ -319,66 +319,115 @@ async function prSaveRegion(u,box,reason,ids=null){
  await changeUnit(u,'map',extra,null,tail);
 }
 function prOutlinePanel(u){
- const details=el('details',undefined,'pr-outline');
- const labelSet=new Map();
- for(const group of pr.role_groups||[])for(const item of group.roles)labelSet.set(item.id,item.label);
- const label=u.role?(labelSet.get(u.role)||prParentLabel(u.role)):'ohne Rolle';
- details.append(el('summary','Gliederung · '+label+(u.level?' · Ebene '+u.level:'')
-  +(u.parent?' · unter '+(labelSet.get(u.parent)||prParentLabel(u.parent)):'')));
+ // Der EINE Weg zur Gliederung: ein Formular in der Karte, erst beim Aufklappen gebaut.
+ // Struktur (Typ, Ebene, gedruckte Zielseite, Einordnung) - kein Inhaltsfeld.
+ const details=el('details',undefined,'pr-outline');details.open=false;
+ const summary=el('summary',prOutlineSummary(u));
  const body=el('div',undefined,'pr-outline-body');
- // Der Server verlangt fuer `classify_unit` immer role/level/target/text - nie Teilmengen.
+ details.append(summary,body);
+ details.addEventListener('toggle',()=>{
+  if(details.open){
+   for(const other of document.querySelectorAll('.pr-outline[open]'))if(other!==details)other.open=false;
+   if(!body.childElementCount)prOutlineBuild(u,summary,body);
+  }else body.replaceChildren();
+ });
+ return details;
+}
+function prOutlineLabels(){
+ const labels=new Map(),catalog=new Map();
+ for(const group of pr.role_groups||[])for(const item of group.roles){labels.set(item.id,item.label);catalog.set(item.id,item)}
+ return {labels,catalog};
+}
+function prOutlineName(id,labels){
+ return id?(labels.get(id)||prParentLabel(id)):'ohne Rolle';
+}
+function prOutlineSummary(u){
+ const {labels,catalog}=prOutlineLabels();
+ const role=u.role||u.proposed||(u.kind==='heading'?'heading':'body');
+ const level=u.level??(catalog.get(role)?.default_level??1);
+ return 'Gliederung · '+prOutlineName(u.role||role,labels)+(level?' · Ebene '+level:'')
+  +(u.parent?' · unter '+prOutlineName(u.parent,labels):'');
+}
+// Felder wie im frueheren Dialog: volle Funktionalitaet, aber ohne Inhaltstext.
+function prClassifyForm(u,pane){
+ const role=el('select'),level=el('input'),target=el('input'),parent=el('select');
+ role.setAttribute('aria-label','Strukturtyp');level.setAttribute('aria-label','Ebene');
+ target.setAttribute('aria-label','Gedruckte Zielseite');parent.setAttribute('aria-label','Übergeordnete Einheit');
  const catalog=new Map();
- for(const group of pr.role_groups||[])for(const item of group.roles)catalog.set(item.id,item);
- const baseRole=()=>u.role||u.proposed||(u.kind==='heading'?'heading':'body');
- const payload=(patch)=>Object.assign({
-  role:patch.role!==undefined?patch.role:baseRole(),
-  level:patch.level!==undefined?patch.level:(u.level??catalog.get(baseRole())?.default_level??1),
-  target:patch.target!==undefined?patch.target:(u.toc_target||''),
-  text:patch.text!==undefined?patch.text:u.text.replace(/^#{1,6}\s+/,'')},
-  patch.parent!==undefined?{parent:patch.parent}:{});
- const write=(patch)=>changeUnit(u,'classify_unit',payload(patch));
- // 1. Strukturtyp: Buttons statt Auswahlliste (nur die Familie der Einheit plus Gliederung).
- const families=new Set([u.role_family, 'outline']);
- const row=el('div',undefined,'pr-outline-roles');
- for(const group of pr.role_groups||[]){
-  for(const item of group.roles){
-   if(!families.has(item.family))continue;
-   const b=el('button',item.label,'pr-role');b.type='button';
-   b.setAttribute('aria-pressed',String(u.role===item.id));
-   b.dataset.role=item.id;
-   if(u.role===item.id)b.classList.add('is-set');
-   b.onclick=()=>{if(prBusy)return;
-    const level=item.default_level??(u.level||1);
-    return write({role:item.id,level});};
-   row.append(b);
-  }
- }
- body.append(el('p','Strukturtyp','small'),row);
- // 2. Ebene: schrittweise, ohne Zahlenfeld.
- const steps=el('div',undefined,'pr-outline-level');
- const minus=el('button','−');minus.type='button';minus.setAttribute('aria-label','Ebene verringern');
- minus.disabled=!u.level||u.level<=1;
- minus.onclick=()=>{if(prBusy||!u.level||u.level<=1)return;
-  return write({role:u.role||u.proposed||'body',level:u.level-1});};
- const plus=el('button','+');plus.type='button';plus.setAttribute('aria-label','Ebene erhöhen');
- plus.disabled=!u.level||u.level>=6;
- plus.onclick=()=>{if(prBusy||!u.level||u.level>=6)return;
-  return write({role:u.role||u.proposed||'body',level:u.level+1});};
- steps.append(el('span','Ebene '+(u.level??'–'),'pr-level-value'),minus,plus);
- // 3. Eltern: Auswahl wie im Dialog, aber sichtbar in der Karte.
- const parent=el('select');parent.setAttribute('aria-label','Übergeordnete Einheit');
+ for(const group of pr.role_groups||[]){const options=el('optgroup');options.label=group.label;
+  for(const item of group.roles){catalog.set(item.id,item);const o=el('option',item.label);o.value=item.id;options.append(o)}role.append(options)}
+ const initial=u.role||u.proposed||(u.kind==='heading'?'heading':'body');role.value=initial;
+ level.type='number';level.min=1;level.max=6;level.step=1;
+ level.value=u.level??catalog.get(initial).default_level??'';target.value=u.toc_target||'';target.maxLength=12;
+ // Elternauswahl: nur Einheiten dieser Seite aus Gliederung/Aufgabe/Liste, nie der Knoten selbst.
  const none=el('option','— keine —');none.value='';parent.append(none);
  for(const other of pr.units){
-  if(other.id===u.id||!prHierarchy.has(other.role_family)||other.id===u.parent)continue;
+  if(other.id===u.id||!prHierarchy.has(other.role_family))continue;
   const option=el('option',prParentLabel(other.id));option.value=other.id;parent.append(option);
  }
- if(u.parent){const keep=el('option',prParentLabel(u.parent));keep.value=u.parent;parent.append(keep)}
- parent.value=u.parent||'';
- parent.onchange=()=>{if(prBusy)return;return write({parent:parent.value});};
- steps.append(parent);
- body.append(el('p','Ebene und Einordnung','small'),steps);
- details.append(body);details.open=false;
- return details;
+ parent.value=[...parent.options].some(o=>o.value===u.parent)?u.parent:'';
+ // Ein gespeichertes Elternteil nie stillschweigend verlieren.
+ if(u.parent&&!parent.value){const keep=el('option',u.parent+' (nicht in dieser Liste)');keep.value=u.parent;parent.append(keep);parent.value=u.parent}
+ const field=(name,x)=>{const l=el('label',name+' ');l.append(x);pane.append(l);return l};
+ field('Strukturtyp',role);
+ const levelField=field('Ebene',level),required=el('span','(Pflicht)','pr-required'),targetField=field('Gedruckte Zielseite',target);
+ levelField.append(required);field('Übergeordnete Einheit',parent);
+ const levelNote=el('span','','pr-level-note small');levelField.append(levelNote);
+ const status=el('p','','pr-edit-status small');status.setAttribute('role','status');
+ // Nur die Struktur wird gesendet; der Text der Einheit bleibt unveraendert.
+ const spec=()=>({text:u.text.replace(/^#{1,6}\s+/,''),role:role.value,
+  level:level.disabled||level.value===''?null:Number(level.value),target:target.disabled?'':target.value,parent:parent.value});
+ const levelOk=()=>level.disabled||(level.value===''?!level.required:level.checkValidity()&&Number.isInteger(Number(level.value))&&Number(level.value)>=1&&Number(level.value)<=6);
+ const deriveLevel=(apply=true)=>{
+  const p=pr.units.find(x=>x.id===parent.value);
+  if(!p){levelNote.textContent='';return false}
+  if(!Number.isInteger(p.level)||p.level<1||p.level>6){levelNote.textContent='Übergeordnete Einheit ohne eindeutige Ebene – Ebene manuell wählen.';return false}
+  if(p.level>=6){levelNote.textContent='Übergeordnete Einheit hat bereits die maximale Ebene 6 – Ebene manuell prüfen.';return false}
+  const next=p.level+1,current=level.value===''?null:Number(level.value);
+  if(apply||current===null)level.value=String(next);
+  levelNote.textContent=(apply||current===null||current===next)
+    ?'Aus übergeordneter Einheit abgeleitet: '+p.level+' + 1 = '+next+' (manuell korrigierbar).'
+    :'Gespeicherte Ebene '+current+'; aus Elternebene folgt '+next+'. Der Wert bleibt bis zu einer Eltern-/Rollenänderung erhalten.';
+  return true;
+ };
+ const update=()=>{
+  const item=catalog.get(role.value),fam=item?item.family:null,must=prHierarchy.has(fam)&&fam!=='list';
+  levelField.hidden=level.disabled=item.default_level===null&&!prHierarchy.has(fam);
+  level.required=must;if(must)level.setAttribute('aria-required','true');else level.removeAttribute('aria-required');
+  required.hidden=!must;level.placeholder=fam==='list'?'leer = 1':'';
+  targetField.hidden=target.disabled=role.value!=='toc_entry';
+  if(!parent.value)levelNote.textContent='';
+ };
+ role.onchange=()=>{level.value=role.value===initial?(u.level??catalog.get(initial).default_level??''):(catalog.get(role.value).default_level??'');prEditStatus(pane,'');update();if(parent.value)deriveLevel()};
+ parent.onchange=()=>{
+  if(!parent.value){
+   levelNote.textContent='';
+   if(!level.disabled){const fallback=catalog.get(role.value).default_level??'';level.value=fallback===null?'':String(fallback)}
+  }else deriveLevel();
+  prEditStatus(pane,'')
+ };update();
+ if(parent.value)deriveLevel(false);
+ const save=el('button','Gliederung speichern','pr-outline-save');save.type='button';
+ save.onclick=()=>{
+  if(!levelOk()){prEditStatus(pane,'Ebene muss eine ganze Zahl von 1 bis 6 sein. Keine Änderung gespeichert.',true);level.focus();return}
+  prEditStatus(pane,'');
+  return changeUnit(u,'classify_unit',spec(),pane);
+ };
+ const reset=el('button','Zurücksetzen','pr-outline-reset');reset.type='button';
+ reset.onclick=()=>{
+  role.value=initial;level.value=u.level??catalog.get(initial).default_level??'';
+  target.value=u.toc_target||'';parent.value=[...parent.options].some(o=>o.value===u.parent)?u.parent:'';
+  update();if(parent.value)deriveLevel(false);prEditStatus(pane,'');
+ };
+ pane.append(status);
+ return {save,reset,status};
+}
+function prOutlineBuild(u,summary,body){
+ body.classList.add('pr-edit');
+ const {save,reset}=prClassifyForm(u,body);
+ const actions=el('div',undefined,'pr-outline-actions');actions.append(save,reset);
+ body.append(actions);
+ summary.textContent=prOutlineSummary(u);
 }
 function prCandidatePanel(u){
  // Drawer (<details>): eingeklappt mit einer Zeile; Kandidaten, Herkunft und Hinweise erst nach dem Aufklappen.
@@ -729,7 +778,7 @@ function buildPage(){
   // Schicht 3 (Aktionsleiste): hoechstens drei Primaeraktionen; Rest im Menue.
   const pane=prCandidatePanel(u);
   // Eigenes Feld fuer die Gliederung: Rollen-Buttons, Ebene und Eltern direkt in der Karte.
-  // Jeder Klick schreibt sofort ueber `classify_unit`; das Menue bleibt fuer Seltenes.
+  // Die Gliederung wird im Kartenformular bearbeitet (prOutlinePanel), nicht mehr im Menue.
   if(prClassifiable.has(u.kind))card.append(prOutlinePanel(u));
   const row=el('div',undefined,'pr-actions pr-card-actions'), label=el('label','','pr-select'), chk=el('input');chk.type='checkbox';chk.className='pr-checked';chk.value=u.id;
   chk.onchange=()=>{if(chk.checked){if(prSelected.size>=12){note('pr-status','Höchstens zwölf Einheiten pro Bestätigung.',true);chk.checked=false;return;}prSelected.add(u.id);activate(u.id)}else prSelected.delete(u.id);paintRegion()};
@@ -794,7 +843,6 @@ function buildPage(){
   menu.append(map);
   section('Bearbeiten');
   menu.append(pane.manualButton,edit);
-  if(prClassifiable.has(u.kind))menu.append(button('Gliederung',()=>editorPanel(card,u,'classify_unit')));
   if(prClassifiable.has(u.kind))menu.append(button('Gemeinsam korrigieren',()=>jointEditor(u)));
   menu.append(button('Danach ergänzen',()=>editorPanel(card,u,'add_unit')),pane.deriveButton);
   for(const part of u.editable_formulas||[])menu.append(button('Formel '+part.id+' korrigieren',()=>editorPanel(card,u,'correct_member',part)));
@@ -838,69 +886,9 @@ function prEditStatus(pane,text,error=false){const p=pane?.querySelector('.pr-ed
 function editorPanel(card,u,operation,part=null){
  if(prBusy)return;if(prEdit&&!confirm('Ungespeicherte Bearbeitung verwerfen?'))return;
  document.querySelector('.pr-edit')?.remove();activate(u.id);prEdit=operation;
- const pane=el('fieldset',undefined,'pr-edit'),input=el('textarea');input.setAttribute('aria-label','Inhalt der Einheit');input.value=part?part.text:operation==='correct'?u.text:operation==='classify_unit'?u.text.replace(/^#{1,6}\s+/,''):'';
+ const pane=el('fieldset',undefined,'pr-edit'),input=el('textarea');input.setAttribute('aria-label','Inhalt der Einheit');input.value=part?part.text:operation==='correct'?u.text:'';
  if(part){pane.append(el('legend','Formel '+part.id+' in '+u.id));input.setAttribute('aria-label','Formel '+part.id);pane.append(el('p','Nur diese Formel wird im Kontext der Einheit ersetzt. Keine Freigabe.','small'))}
  const role=el('select'),level=el('input'),target=el('input'),pos=el('input'),parent=el('select');let save=null,status=null;
- if(operation==='classify_unit'){
-  role.setAttribute('aria-label','Strukturtyp');level.setAttribute('aria-label','Ebene');target.setAttribute('aria-label','Gedruckte Zielseite');parent.setAttribute('aria-label','Übergeordnete Einheit');
-  const catalog=new Map();
-  for(const group of pr.role_groups){const options=el('optgroup');options.label=group.label;for(const item of group.roles){catalog.set(item.id,item);const o=el('option',item.label);o.value=item.id;options.append(o)}role.append(options)}
-  const initial=u.role||u.proposed||(u.kind==='heading'?'heading':'body');role.value=initial;
-  level.type='number';level.min=1;level.max=6;level.step=1;
-  level.value=u.level??catalog.get(initial).default_level??'';target.value=u.toc_target||'';target.maxLength=12;
-  // Elternauswahl: nur Einheiten dieser Seite aus Gliederung/Aufgabe/Liste, nie der Knoten selbst.
-  const none=el('option','— keine —');none.value='';parent.append(none);
-  for(const other of pr.units){
-   if(other.id===u.id||!prHierarchy.has(other.role_family))continue;
-   const option=el('option',prParentLabel(other.id));option.value=other.id;parent.append(option);
-  }
-  parent.value=[...parent.options].some(o=>o.value===u.parent)?u.parent:'';
-  // Ein gespeichertes Elternteil nie stillschweigend verlieren, falls es nicht in der Liste steht.
-  if(u.parent&&!parent.value){const keep=el('option',u.parent+' (nicht in dieser Liste)');keep.value=u.parent;parent.append(keep);parent.value=u.parent}
-  const field=(name,x)=>{const l=el('label',name+' ');l.append(x);pane.append(l);return l};
-  field('Strukturtyp',role);
-  const levelField=field('Ebene',level),required=el('span','(Pflicht)','pr-required'),targetField=field('Gedruckte Zielseite',target);
-  levelField.append(required);field('Übergeordnete Einheit',parent);
-  const levelNote=el('span','','pr-level-note small');levelField.append(levelNote);
-  status=el('p','','pr-edit-status small');status.setAttribute('role','status');
-  const spec=()=>({text:input.value,role:role.value,level:level.disabled||level.value===''?null:Number(level.value),target:target.disabled?'':target.value,parent:parent.value});
-  const levelOk=()=>level.disabled||(level.value===''?!level.required:level.checkValidity()&&Number.isInteger(Number(level.value))&&Number(level.value)>=1&&Number(level.value)<=6);
-  // Only an unambiguous parent level (integer 1–6) yields a proposal; the field stays editable.
-  const deriveLevel=(apply=true)=>{
-   const p=pr.units.find(x=>x.id===parent.value);
-   if(!p){levelNote.textContent='';return false}
-   if(!Number.isInteger(p.level)||p.level<1||p.level>6){levelNote.textContent='Übergeordnete Einheit ohne eindeutige Ebene – Ebene manuell wählen.';return false}
-   if(p.level>=6){levelNote.textContent='Übergeordnete Einheit hat bereits die maximale Ebene 6 – Ebene manuell prüfen.';return false}
-   const next=p.level+1,current=level.value===''?null:Number(level.value);
-   if(apply||current===null)level.value=String(next);
-   levelNote.textContent=(apply||current===null||current===next)
-     ?'Aus übergeordneter Einheit abgeleitet: '+p.level+' + 1 = '+next+' (manuell korrigierbar).'
-     :'Gespeicherte Ebene '+current+'; aus Elternebene folgt '+next+'. Der Wert bleibt bis zu einer Eltern-/Rollenänderung erhalten.';
-   return true;
-  };
-  const update=()=>{
-   const item=catalog.get(role.value),fam=item?item.family:null,must=prHierarchy.has(fam)&&fam!=='list';
-   levelField.hidden=level.disabled=item.default_level===null&&!prHierarchy.has(fam);
-   level.required=must;if(must)level.setAttribute('aria-required','true');else level.removeAttribute('aria-required');
-   required.hidden=!must;level.placeholder=fam==='list'?'leer = 1':'';
-   targetField.hidden=target.disabled=role.value!=='toc_entry';
-   if(!parent.value)levelNote.textContent='';
-  };
-  role.onchange=()=>{level.value=role.value===initial?(u.level??catalog.get(initial).default_level??''):(catalog.get(role.value).default_level??'');prEditStatus(pane,'');update();if(parent.value)deriveLevel()};
-  parent.onchange=()=>{
-   if(!parent.value){
-    levelNote.textContent='';
-    if(!level.disabled){const fallback=catalog.get(role.value).default_level??'';level.value=fallback===null?'':String(fallback)}
-   }else deriveLevel();
-   prEditStatus(pane,'')
-  };update();
-  if(parent.value)deriveLevel(false);
-  save=button('Speichern (keine Freigabe)',()=>{
-   if(!levelOk()){prEditStatus(pane,'Ebene muss eine ganze Zahl von 1 bis 6 sein. Keine Änderung gespeichert.',true);level.focus();return}
-   prEditStatus(pane,'');
-   return changeUnit(u,operation,spec(),pane);
-  });
- }
  if(operation==='insert_table_row'){pos.type='number';pos.min=0;pos.value=0;input.placeholder='Eine Zelle pro Zeile';const l=el('label','Einfügeposition (0 = vor der ersten Zeile) ');l.append(pos);pane.append(l)}
  pane.append(input,save||button('Speichern (keine Freigabe)',()=>part?changeUnit(u,'correct_units',{member_id:part.id,text:input.value},pane):changeUnit(u,operation,operation==='insert_table_row'?{position:Number(pos.value),cells:input.value.split('\n')}:{text:input.value})),button('Abbrechen',()=>{prEdit=null;pane.remove()}));
  if(status)pane.append(status);
