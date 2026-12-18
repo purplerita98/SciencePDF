@@ -16,7 +16,7 @@ class ServerLaunchRoutes(unittest.TestCase):
         for name in ('BENCHMARK-REASONING-V5.2.md', 'BENCHMARK-SOCRATIC-8K.md',
                      'SCIENCEPDF-LOCAL-AGENTS-V5.2.md'):
             with self.subTest(runbook=name):
-                text = (ROOT / name).read_text(encoding='utf-8-sig')
+                text = (ROOT / 'archive' / 'docs' / name).read_text(encoding='utf-8-sig')
                 blocks = re.findall(r'^```powershell\s*\n(.*?)^```', text, re.M | re.S)
                 commands = [line for block in blocks for line in block.splitlines()
                             if line.strip() and not line.lstrip().startswith('#')]
