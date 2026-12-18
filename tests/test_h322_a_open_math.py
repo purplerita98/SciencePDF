@@ -29,8 +29,16 @@ def sample(run_id, number):
     return run, page, source
 
 
-def units(run, page, source):
+def units(run, page, source, clear_parent=None):
     view, snap, ctl = ReviewEngine(run).knowledge_snapshot(page)
+    if clear_parent is not None:
+        # Die Live-Journalage darf fuer die mittlere Teilaufgabe laengst einen
+        # menschlich bestaetigten Parent tragen; der Vorschlagsvertrag wird auf
+        # demselben Seitenzustand ohne diesen gespeicherten Link geprueft.
+        ctl = copy.deepcopy(ctl)
+        for node in ctl['nodes']:
+            if node['id'] == clear_parent:
+                node.pop('role_parent', None)
     return view, snap, ctl, {u['id']: u for u in page_review.present(view, snap, ctl, [], source)['units']}
 
 
@@ -81,7 +89,7 @@ class ParentProposal(unittest.TestCase):
 
     def test_middle_subtask_proposal_is_marked_unconfirmed(self):
         run, page, source = sample(LANG, 55)
-        view, snap, ctl, cards = units(run, page, source)
+        view, snap, ctl, cards = units(run, page, source, clear_parent='d0011')
         middle = cards['d0011']
         self.assertIsNone(middle['parent'])
         self.assertEqual(middle['proposed_parent'], 'd0007')
@@ -96,9 +104,9 @@ class ParentProposal(unittest.TestCase):
 
     def test_proposal_is_not_a_stored_parent(self):
         run, page, source = sample(LANG, 55)
-        view, snap, ctl, cards = units(run, page, source)
+        view, snap, ctl, cards = units(run, page, source, clear_parent='d0011')
         self.assertEqual(cards['d0011']['proposed_parent'], 'd0007')
-        # The control carries no role_parent for the middle subtask.
+        # The isolated control carries no role_parent for the middle subtask.
         node = next(n for n in ctl['nodes'] if n['id'] == 'd0011')
         self.assertIsNone(node.get('role_parent'))
         # A unit without proposal carries no confirmation flag at all.
