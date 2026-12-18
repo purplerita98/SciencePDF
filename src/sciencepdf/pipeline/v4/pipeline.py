@@ -163,6 +163,27 @@ def identity(config):
     if model is None or 'image' not in model['architecture']['input_modalities']: raise ValueError(f'PepperOCR-VL fehlt auf {pepper.BASE}')
     return dict(id=model['id'],meta=model.get('meta'),build=props.get('build_info'),model_path=props.get('model_path'),default_generation_settings=props.get('default_generation_settings'))
 
+MATH_FRAGMENT=re.compile(r'(\$\$[\s\S]+?\$\$|\$(?!\$)(?:\\.|[^$\n])+\$)')
+
+def math_fragments(text):
+    """Mathe-Fragmente in Dokumentreihenfolge, ohne die äußeren Begrenzer.
+    Ein Durchgang mit finditer statt Alternation mit Lookbehind/Lookahead auf dem Rohstring:
+    so bleiben auch direkt benachbarte Spans ($a$$b$) und maskierte Dollarzeichen ($\\$5$)
+    vollständig; leere Fragmente werden nicht geschrieben."""
+    fragments=[]
+    for match in MATH_FRAGMENT.finditer(text):
+        token=match.group(1)
+        inner=token[2:-2] if token.startswith('$$') else token[1:-1]
+        inner=inner.strip()
+        if inner: fragments.append(inner)
+    return fragments
+
+def math_tex(text):
+    """math.tex-Inhalt: Kommentarkopf, danach jedes Fragment als eigener, durch Leerzeilen
+    getrennter Block (der erste Block haengt nie an der Kommentarzeile)."""
+    fragments=math_fragments(text)
+    return '% Unverified; do not compile automatically.\n'+('\n'+'\n\n'.join(fragments) if fragments else '')
+
 def record(out,image,config,server,pid,source):
     from .ocr_attempt import call, repetitive_leader
     raw=image.read_bytes(); body=dict(config['settings'],model=pepper.MODEL,messages=pepper.messages(raw))
@@ -180,8 +201,7 @@ def record(out,image,config,server,pid,source):
                 timings=(reply or {}).get('timings'),config=config,server=server,source=source,transport=transport,
                 outcome=outcome,leader_warning=repetitive_leader(text),request_sha256=pepper.sha(encode(body).encode())))
     (out/'page.md').write_bytes(text.encode('utf8'))
-    (out/'math.tex').write_text('% Unverified; do not compile automatically.\n'+'\n\n'.join(
-        a or b for a,b in re.findall(r'\$\$(.*?)\$\$|(?<!\$)\$([^\n$]+)\$(?!\$)',text,re.S)),encoding='utf8')
+    (out/'math.tex').write_text(math_tex(text),encoding='utf8')
     if not success: raise ValueError(f'{outcome}: {transport["error"] or "Unvollständige Antwort: " + str(finish)}')
 
 def do_import(pdf,spec,dpi=180,alternate=None,temperature=0,max_tokens=4096,crop=False,workspace=WORK,primary_only=False, *, timeout_seconds=150, extraction_workspace=None):
