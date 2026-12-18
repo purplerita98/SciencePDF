@@ -1,4 +1,5 @@
 """Offline regression against existing read-only imports; never publish decisions."""
+import copy
 import json
 from pathlib import Path
 import unittest
@@ -24,8 +25,15 @@ def sample(run_id, number):
     return run, page, source
 
 
-def cards(run, page, source):
+def cards(run, page, source, clear_parent=None):
     view, snap, ctl = ReviewEngine(run).knowledge_snapshot(page)
+    if clear_parent is not None:
+        # Live-Journal kann den Parent der mittleren Teilaufgabe bereits gespeichert
+        # haben; der Vorschlagsvertrag gilt fuer den Zustand ohne diesen Link.
+        ctl = copy.deepcopy(ctl)
+        for node in ctl['nodes']:
+            if node['id'] == clear_parent:
+                node.pop('role_parent', None)
     return {u['id']: u for u in page_review.present(view, snap, ctl, [], source)['units']}
 
 
@@ -56,7 +64,7 @@ class OriginalSamples(unittest.TestCase):
 
     def test_lang_middle_subtask_has_only_an_advisory_parent(self):
         run, page, source = sample(LANG, 55)
-        units = cards(run, page, source)
+        units = cards(run, page, source, clear_parent='d0011')
         middle = units['d0011']
         self.assertIsNone(middle['parent'])
         self.assertEqual(middle.get('proposed_parent'), 'd0007')

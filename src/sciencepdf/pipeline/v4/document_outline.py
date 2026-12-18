@@ -14,6 +14,7 @@ Reine Funktion, deterministisch, kein Journalzugriff.
 import re
 import unicodedata
 
+OUTLINE_SCHEMA = 'q2f-outline-1'
 SEMANTIC_ROLES = {'chapter_header': 'chapter', 'section_header': 'section'}
 LEGACY_ROLES = {'chapter': 'chapter', 'section': 'section'}
 BRACKET = re.compile(r'\[\s*(\d+)\s*,\s*§\s*(\d+)\s*\]')
@@ -31,12 +32,31 @@ def source_stats(entries):
     return sorted([[name, int(mtime), int(size)] for name, mtime, size in entries])
 
 
-def outline_is_fresh(stored, stats, schema='q2f-outline-1'):
-    """Gilt das gespeicherte outline.json noch? Nur bei gleicher Schema-Version und
-    unveraenderten Quelldateien - sonst wird neu abgeleitet."""
+def outline_fingerprint(pages, mode='auto', sources=None, schema=OUTLINE_SCHEMA):
+    """Leichtgewichtiger Zustands-Fingerabdruck fuer outline.json.
+
+    ``pages`` traegt je Seite Revision und Journal-Signatur. Der Fingerabdruck bindet
+    Schema, Modus, die Seitenmenge (Seiten hinzu/entfernt) und optional die
+    Quelldatei-Statistik - ohne Inhalte zu lesen oder das Journal zu replayen.
+    """
+    ordered = sorted(({'page': row['page'], 'revision': int(row['revision']), 'journal': row['journal']}
+                      for row in pages), key=lambda row: row['page'])
+    result = {'schema': schema, 'mode': mode, 'pages': ordered}
+    if sources is not None:
+        result['sources'] = sorted([[name, int(mtime), int(size)] for name, mtime, size in sources])
+    return result
+
+
+def outline_is_fresh(stored, fingerprint, schema=OUTLINE_SCHEMA):
+    """Gilt das gespeicherte outline.json noch? Nur bei gleichem Schema, Modus und
+    identischem Fingerabdruck (Revision/Journal je Seite, Quellen) - sonst neu ableiten."""
     if not isinstance(stored, dict) or stored.get('schema') != schema:
         return False
-    return (stored.get('source') or {}).get('stats') == stats
+    if not isinstance(fingerprint, dict) or fingerprint.get('schema') != schema:
+        return False
+    if stored.get('mode') != fingerprint.get('mode'):
+        return False
+    return stored.get('fingerprint') == fingerprint
 
 
 def _bare_title(label):

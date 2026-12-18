@@ -5,7 +5,8 @@ from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 from . import q2e,knowledge_store,web
 from .book_library import Library
-from .document_outline import document_outline, outline_is_fresh, source_stats
+from .document_outline import (OUTLINE_SCHEMA, document_outline, outline_fingerprint,
+                               outline_is_fresh, source_stats)
 from .page_review import ROLE_GROUPS, present as present_page
 from .triage import CONTAINER_KINDS, PROFILES, evaluate_unit, informational_notes, page_meta_from_disk, triage_run, unit_from_nodes
 from . import derivation, page_timing
@@ -87,6 +88,30 @@ def _outline_stats(root,pages):
                 if item.is_file():
                     stat=item.stat();entries.append((page+'/control/'+item.name,stat.st_mtime_ns,stat.st_size))
     return source_stats(entries)
+
+OUTLINE_MODES=('auto','semantic','parity')
+def outline_mode_param(query,key='mode'):
+    # Gliederungsmodus: nur bekannte Modi, alles andere ist ein Clientfehler (400).
+    value=(query.get(key) or ['auto'])[0]
+    if value not in OUTLINE_MODES:
+        raise web._BadRequest('Unbekannter Gliederungsmodus %r (erlaubt: %s)'%(value,', '.join(OUTLINE_MODES)))
+    return value
+
+def _journal_signature(root,page):
+    """Revision und Signatur des Seitenjournals - nur Verzeichnis und Stat, kein Replay."""
+    review=Path(root)/'review';directory=review/page;entries=[]
+    if web._plain(review,folder=True) and web._plain(directory,folder=True):
+        for item in sorted(directory.iterdir()):
+            if re.fullmatch(r'[0-9]{12}\.json',item.name) and web._plain(item):
+                stat=item.stat();entries.append([item.name,stat.st_size,stat.st_mtime_ns])
+    digest=hashlib.sha256(json.dumps(entries,separators=(',',':')).encode('utf8')).hexdigest()
+    return {'revision':len(entries),'journal':digest}
+
+def _outline_fingerprint(root,pages,mode):
+    """Zustands-Fingerabdruck ueber alle Seiten: Schema, Modus, Revision/Journal, Quellen."""
+    root=Path(root)
+    signatures=[dict(page=page,**_journal_signature(root,page)) for page in pages]
+    return outline_fingerprint(signatures,mode=mode,sources=_outline_stats(root,pages))
 
 
 def _attach_triage(run_dir,page_id,payload,profile='native'):
@@ -397,11 +422,14 @@ class Handler(BaseHTTPRequestHandler):
     self.send(200,image_bytes,'image/png')
    elif u.path=='/api/compare':self.send(200,compare(safe_run(q['run'][0]),q['page'][0],q['node'][0]))
    elif u.path=='/api/outline':
-    # Dokumentgliederung: outline.json ist der Cache. Neu abgeleitet wird nur, wenn sich die
-    # Quelldateien (document.json, status.json, control/) geaendert haben.
-    e=a.q2g.engine(q['run'][0]);pages=e.pages();stats=_outline_stats(e.path,pages)
-    stored=web._object(web._read(e.path,'outline.json')) or {}
-    if outline_is_fresh(stored,stats):
+    # Dokumentgliederung: outline.json ist der Cache. Neu abgeleitet wird nur, wenn
+    # Fingerabdruck (Schema, Modus, Revision/Journal je Seite) oder Bestand abweicht.
+    mode=outline_mode_param(q)
+    e=a.q2g.engine(q['run'][0]);pages=e.pages()
+    fingerprint=_outline_fingerprint(e.path,pages,mode)
+    stored=web._object(web._read(e.path,'outline.json'))
+    stored=stored if isinstance(stored,dict) else {}
+    if outline_is_fresh(stored,fingerprint):
         self.send(200,dict(stored,cached=True))
     else:
         rows=[]
@@ -410,12 +438,12 @@ class Handler(BaseHTTPRequestHandler):
             data=present_page(view,snap,control,pages,source_artifact(e.path,page),
                               (web._object(web._read(e.path,page,'status.json')) or {}).get('metrics'))
             rows.append((page,data.get('units') or []))
-        derived=document_outline(rows)
-        payload=dict(schema='q2f-outline-1',run=Path(e.path).name,mode=derived['mode'],
+        derived=document_outline(rows,mode=mode)
+        payload=dict(schema=OUTLINE_SCHEMA,run=Path(e.path).name,mode=mode,
                      pages=list(pages),generated_at=int(time.time()),
-                     source={'stats':stats},nodes=derived['nodes'],report=derived['report'],
-                     cached=False)
-        try:(Path(e.path)/'outline.json').write_text(json.dumps(payload,ensure_ascii=False,indent=1),encoding='utf-8')
+                     source={'stats':fingerprint.get('sources',[])},fingerprint=fingerprint,
+                     nodes=derived['nodes'],report=derived['report'],cached=False)
+        try:atomic_json(Path(e.path)/'outline.json',payload)
         except OSError:pass
         self.send(200,payload)
    elif u.path=='/api/page-review':

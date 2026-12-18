@@ -35,6 +35,7 @@ logic-pilot/src/
 # Exclude internal dev logs, benchmarks, handoffs, and research folders from GitHub
 /*.md
 !README.md
+!AGENTS.md
 LEGACY-ARCHIVE-P2B-MANIFEST.json
 KNOWLEDGE-HANDOFF/
 UI-HANDOFF/
