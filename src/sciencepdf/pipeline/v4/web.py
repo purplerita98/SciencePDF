@@ -101,7 +101,26 @@ def _read(root, *parts, limit=16 * 1024 * 1024):
     path /= parts[-1]
     if _plain(path):
         with path.open('rb') as stream:
-            raw = stream.read(limit + 1)
+            # Nur die tatsaechliche Groesse anfordern: `read(limit + 1)` fordert
+            # bei BufferedReader einen Puffer von bis zu 64 MB pro Aufruf an,
+            # auch wenn die Datei wenige Kilobyte hat. Bei der Bibliotheksansicht
+            # (jede Seite, jedes Bild) kostete das mehrere Sekunden.
+            size = os.fstat(stream.fileno()).st_size
+            if size > limit:
+                return None
+            raw = stream.read(size + 1)
+            if len(raw) == size + 1:
+                # Datei waehrend des Lesens gewachsen: in kleinen Bloecken bis
+                # limit + 1 weiterlesen, nie einen grossen Puffer anfordern.
+                chunks = [raw]
+                total = len(raw)
+                while total <= limit:
+                    chunk = stream.read(min(1 << 20, limit + 1 - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                raw = b''.join(chunks)
         if len(raw) <= limit:
             return raw
     return None
@@ -386,9 +405,18 @@ class _Projection:
 
     @property
     def lookup(self):
+        # Der Index haengt nur am aktuellen control-Objekt; replay/insert/page_edit
+        # ersetzen es vollstaendig (nie in place). Fuer die Bibliotheksansicht wird
+        # der Index je Seite dutzendfach gelesen - ohne Cache war das der zweit-
+        # groesste Posten der Ansicht.
+        cached = getattr(self, '_lookup_cache', None)
+        if cached is not None and cached[0] is self.control:
+            return cached[1]
         nodes = self.control.get('nodes')
-        return {n['id']: n for n in nodes if isinstance(n, dict) and isinstance(n.get('id'), str)
-                and n['id']} if isinstance(nodes, list) else {}
+        result = {n['id']: n for n in nodes if isinstance(n, dict) and isinstance(n.get('id'), str)
+                  and n['id']} if isinstance(nodes, list) else {}
+        self._lookup_cache = (self.control, result)
+        return result
 
     def node_sha(self, node):
         generation = self.generation.get(node['id'])
