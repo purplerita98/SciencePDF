@@ -24,13 +24,18 @@ ITEM_STATE_FIELDS = {'previous_state', 'state_after', 'transitions'}
 
 def substructure(node, lookup):
     seen = set()
+    # Kinderindex einmal je Aufruf: die frueher je Knoten ueber die ganze
+    # lookup-Abbildung gescannte Elterpruefung war O(N^2) je Einheit.
+    children_of = {}
+    for v in lookup.values():
+        children_of.setdefault(v.get('parent_id'), []).append(v['id'])
     def walk(n):
         if n['id'] in seen:
             raise ValueError('cycle or duplicate child')
         seen.add(n['id'])
         out = [n]
         declared = n.get('children', [])
-        incoming = [v['id'] for v in lookup.values() if v.get('parent_id') == n['id']]
+        incoming = children_of.get(n['id'], [])
         if (type(declared) is not list or any(type(k) is not str for k in declared)
                 or len(declared) != len(set(declared)) or set(declared) != set(incoming)):
             raise ValueError('ambiguous child ownership')

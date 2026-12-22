@@ -18,7 +18,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Case,
     [Parameter(Mandatory = $true)][ValidateSet('A', 'B', 'C', 'D')][string]$Arm,
     [Parameter(Mandatory = $true)][ValidateSet(8081, 8082, 8083, 8084, 8086)][int]$Port,
-    [string]$Repo = 'D:\Open-Webui\scientific-pdf-pipeline',
+    [string]$Repo = (Split-Path -Parent $PSScriptRoot),
     [switch]$Notebook
 )
 

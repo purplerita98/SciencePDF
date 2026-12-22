@@ -81,7 +81,7 @@ def main():
     assert templates['off'].endswith('<think>\n\n</think>\n\n') and templates['on'].endswith('<think>\n'),templates
     save(out/'setup.json',dict(model=model,base_url=BASE+'/v1',process_cmdline=cmd,pid=pid,build=props['build_info'],memory=memory(pid),settings=SETTINGS,prompt=PROMPT,templates=templates))
     for i,code in enumerate(('TRIAL K7MT42','TRIAL P8WX61'),1):
-        im=Image.new('RGB',(640,240),'white'); ImageDraw.Draw(im).text((34,54),code,fill='black',font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',72)); buf=io.BytesIO(); im.save(buf,format='PNG'); raw=buf.getvalue()
+        im=Image.new('RGB',(640,240),'white'); ImageDraw.Draw(im).text((34,54),code,fill='black',font=ImageFont.truetype(os.path.join(os.environ.get('WINDIR','C:/Windows'),'Fonts','arial.ttf'),72)); buf=io.BytesIO(); im.save(buf,format='PNG'); raw=buf.getvalue()
         (out/f'control-{i}.png').write_bytes(raw)
         result=measure(out,f'control-{i}',raw,pid,128,{'expected':code})
         print('control match:', code in result, flush=True)

@@ -161,6 +161,9 @@ class ReviewEngine(web._Run):
             groups.append(dict(id=node['id'],kind=node['kind'],role=node.get('role'),members=ids,structural=structural,
                 relationship='reciprocal_parent_children' if len(ids)>1 else 'singleton',conflict=conflict))
         history=snap['history']; revision=len(history)
+        # Der control-Digest ist fuer alle Gruppen derselben Seite identisch; einmal
+        # statt je Gruppe serialisieren (war der groesste CPU-Posten der Ansicht).
+        control_digest=digest(control)
         for group in groups:
             ids=group['members']; gnodes=[current[k] for k in ids]
             # Der Zustand kommt aus dem Journal des letzten Gruppenereignisses.
@@ -211,7 +214,7 @@ class ReviewEngine(web._Run):
                          revision=revision,renderable=all(n['text'].strip() or n['kind'] in ('page','table_row','list') or (n['kind']=='table_cell' and group['kind']=='table' and group['structural'] and not group['conflict']) for n in gnodes))
             # `role` is display/diagnostic metadata added in H3.2.1; it must not change
             # persisted snapshot digests of existing knowledge stores.
-            group['snapshot']=digest(dict(group={k:v for k,v in group.items() if k not in ('role','legacy')},nodes=gnodes,image=snap['image_sha256'],draft=snap['draft_sha256'],control=digest(control)))
+            group['snapshot']=digest(dict(group={k:v for k,v in group.items() if k not in ('role','legacy')},nodes=gnodes,image=snap['image_sha256'],draft=snap['draft_sha256'],control=control_digest))
             if legacy_assignment:
                 group['source']['legacy_assignment']=True
                 group['legacy_assignment']=True

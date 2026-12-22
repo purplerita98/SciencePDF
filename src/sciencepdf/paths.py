@@ -22,6 +22,7 @@ from pathlib import Path
 POPPLER_FILE_ENV = 'SCIENCEPDF_PDFTOPPM'
 POPPLER_DIR_ENV = 'SCIENCEPDF_POPPLER_BIN'
 WEBUI_ENV = 'SCIENCEPDF_WEBUI'
+CACHE_ENV = 'SCIENCEPDF_CACHE'
 _POPPLER_NAMES = ('pdftoppm.exe', 'pdftoppm')
 
 
@@ -111,3 +112,17 @@ def webui_dir() -> Path:
     if root and (root / 'webui').is_dir():
         return root / 'webui'
     return installed
+
+
+def cache_dir() -> Path | None:
+    """Gibt den projektlokalen Cache-Ordner zurueck: ``SCIENCEPDF_CACHE`` bevorzugt,
+    sonst ``<Checkout>/.cache``; ``None`` ausserhalb eines Checkouts.
+
+    Der Ordner liegt bewusst im Projektordner (gitignoriert) und wird zur
+    Laufzeit aufgeloest; der Aufrufer legt ihn bei Bedarf an.
+    """
+    override = os.environ.get(CACHE_ENV)
+    if override:
+        return Path(override).expanduser().resolve()
+    root = checkout_root()
+    return (root / '.cache') if root else None
