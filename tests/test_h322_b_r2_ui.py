@@ -143,7 +143,7 @@ class RealComparePreview(Workbench):
                                    segment['bbox'][2] - segment['bbox'][0],
                                    segment['bbox'][3] - segment['bbox'][1]])
         expect(pane.locator('.pr-adopt')).to_be_disabled()
-        expect(card.locator('.pr-checked')).to_be_disabled()
+        expect(page.locator('.pr-checked')).to_have_count(0)
         expect(page.locator('#pr-source')).to_contain_text('Navigation')
         self.assertEqual(len(web._events(self.runs[DALEN], P41)), self.events[(DALEN, P41)])
         self.assertEqual(view['revision'], ReviewEngine(self.runs[DALEN]).view(P41)['revision'])
@@ -238,7 +238,7 @@ class SharedRegion(Workbench):
         expect(page.locator('#pr-source')).to_contain_text('Gemeinsame Fundstelle mit d0007')
         self.assertNotIn('Unbestätigter Vorschlag', page.locator('#pr-source').inner_text())
         expect(pane.locator('.pr-adopt')).to_be_disabled()
-        expect(card.locator('.pr-checked')).to_be_disabled()
+        expect(page.locator('.pr-checked')).to_have_count(0)
         expect(card.locator('.pr-map')).to_be_disabled()
         rect = page.locator('#pr-svg rect').first
         self.assertEqual(rect.get_attribute('stroke-dasharray'), '12 8')

@@ -181,9 +181,11 @@ class OutlineCacheRoute(unittest.TestCase):
                                                        human_confirmed=True, bbox=[20, 20, 100, 60],
                                                        reason='Cache-Test: neue Revision')))
             self.assertEqual(len(sorted((self.run_dir / 'review' / PAGE).glob('*.json'))), 1)
+            after_edit = len(calls)  # Present-Patch der Schreibantwort: ein zusaetzlicher present_page-Aufruf
+            self.assertEqual(after_edit, 2)
             second = self.outline()
             self.assertFalse(second['cached'], 'Geaenderte Seite/Revision muss den Cache verwerfen')
-            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(calls), after_edit + 1)
         self.assertEqual(self.stored_outline()['fingerprint']['pages'][0]['revision'], 1)
 
     def test_missing_or_corrupt_outline_json_recomputes(self):

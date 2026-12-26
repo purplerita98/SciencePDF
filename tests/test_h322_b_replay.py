@@ -253,7 +253,7 @@ class TempReplay(unittest.TestCase):
         expect(page.locator('#pr-svg rect')).to_have_count(2)
         expect(pane.locator('.pr-crop')).to_be_hidden()
         expect(pane.locator('.pr-adopt')).to_be_disabled()
-        expect(card.locator('.pr-checked')).to_be_disabled()
+        expect(page.locator('.pr-checked')).to_have_count(0)
         self.assertEqual(len(web._events(dalen_run, P42)), source_view['revision'])
 
 

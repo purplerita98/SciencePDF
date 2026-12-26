@@ -1,8 +1,12 @@
 'use strict';
-let pr=null, prSeq=0, prTarget=null, prActive=null, prDrag=null, prReady=false, prBusy=false, prEdit=null;
+let pr=null, prSeq=0, prTarget=null, prActive=null, prDrag=null, prReady=false, prBusy=false, prEdit=null, prConfirmUnit=null;
+let prBookContext=null;
+function prBookSet(ctx){prBookContext=ctx||null}
+function prBookPages(){return prBookContext&&Array.isArray(prBookContext.pages)&&prBookContext.pages.length?prBookContext.pages:null}
+function prBookEntry(page){return prBookContext&&prBookContext.entries?prBookContext.entries[page]||null:null}
 // Region-Spezifikation (ids oder Box), fuer die die Vorschau bereits einen Beleg ausgestellt hat.
 const prAttested=new Map();
-const prBoxes=new Map(), prSelected=new Set();
+const prBoxes=new Map(), prCards=new Map();
 let prCandidates=null, prStale=false;
 // Herkunft einer Region: ausschliesslich Serverangabe, nie eine Behauptung der Anzeige.
 const PR_ORIGIN_TEXT={drawn_attested:'drawn_attested · belegte eigene Zeichnung',drawn:'drawn · eigene Zeichnung, unbelegt',
@@ -28,7 +32,7 @@ function prSample(){
 }
 new IntersectionObserver(([entry])=>{prVisible=entry.isIntersecting;prTick()}).observe($('page-review'));
 for(const type of ['pointerdown','keydown','wheel','input'])document.addEventListener(type,e=>{
- if(e.isTrusted&&(e.target.closest?.('#page-review,#pr-dialog')))prTick(true);
+ if(e.isTrusted&&(e.target.closest?.('#page-review')))prTick(true);
 },true);
 document.addEventListener('visibilitychange',()=>prTick());
 window.addEventListener('focus',()=>prTick());window.addEventListener('blur',()=>prTick());
@@ -57,16 +61,17 @@ function prProof(u){
 async function returnToPageReview(entry,page){
  if(pr&&entry&&pr.run===entry.run_id&&pr.page===page&&prTarget===page){$('page-review').scrollIntoView({block:'start'});return}
  if(!entry)throw Error('Keine Arbeitskopie für den Rückweg geladen.');
+ prBookSet(null);
  await openPageReview(entry,page);
 }
 async function openPageReview(entry,page,focus,{afterWrite=false}={}){
- if(prBusy&&!afterWrite||$('pr-dialog').open)return;
+ if(prBusy&&!afterWrite||prConfirmUnit)return;
  if(prEdit&&!confirm('Ungespeicherte Bearbeitung verwerfen?')){$('pr-page').value=prTarget||pr.page;return;}
  // B1: Ein Seitenwechsel beendet die Diagnose vollstaendig (Flag, Banner, Schnappschuss, aria).
  if(typeof closeDiagnostics==='function'&&typeof diagnosticsReadOnly==='function'&&diagnosticsReadOnly())closeDiagnostics(false);
  const my=++prSeq, runId=entry.run_id, same=pr?.run===runId&&pr.page===page;
  prCandidates=null;prStale=false;
- prTarget=page;prTick();prClock=null;prReady=false;prDrag=null;prEdit=null;
+ prTarget=page;prTick();prClock=null;prReady=false;prDrag=null;prEdit=null;prConfirmUnit=null;
  $('pr-page').value=page;$('pr-progress').textContent='PDF-Seite '+Number(page.slice(1))+' wird geladen';
  $('pr-risk').textContent='';$('pr-raw').textContent='';$('pr-units').replaceChildren();
  $('pr-image').hidden=true;$('pr-image').removeAttribute('src');
@@ -76,11 +81,12 @@ async function openPageReview(entry,page,focus,{afterWrite=false}={}){
  catch(e){if(my!==prSeq||runId!==run)return;throw e;}
  if(my!==prSeq||runId!==run)return;
  if(pageData.page!==page)throw Error('Falsche Seite geliefert. Freigabe gesperrt.');
- prClock=null;pr={...pageData,entry,run:runId};prEdit=null;prBoxes.clear();prSelected.clear();prPrefetch.clear();prActive=null;prReady=false;prDrag=null;
+ prClock=null;pr={...pageData,entry,run:runId};prEdit=null;prBoxes.clear();prPrefetch.clear();prActive=null;prReady=false;prDrag=null;
  const joint=$('pr-joint-dialog');if(joint?.open)joint.close();prJoint=null;
  if(!same)prSetZoom(100);
  $('page-review').hidden=false;$('comparison-panel').hidden=true;$('integrated-editor').hidden=true;
  note('pr-status','');$('pr-raw').textContent=pr.raw_draft||'';
+ pr.pages=prBookPages()||pr.pages;
  $('pr-page').replaceChildren(...pr.pages.map(p=>{const o=el('option',Number(p.slice(1)));o.value=p;return o}));$('pr-page').value=page;
  $('pr-prev').disabled=page===pr.pages[0];$('pr-next').disabled=page===pr.pages.at(-1);
  const img=new Image();img.id='pr-image';img.alt='Originalseite';
@@ -101,6 +107,7 @@ async function openPageReview(entry,page,focus,{afterWrite=false}={}){
  void prLoadTriageOverview();
 }
 function activate(id){
+ if(prConfirmUnit&&prConfirmUnit!==id)prCloseConfirm(prCards.get(prConfirmUnit));
  if(prActive!==id)prClearLayout();
  prActive=id;prDrag=null;
  for(const c of $('pr-units').children){
@@ -250,9 +257,9 @@ async function prLoadCandidates(u){
   if(!prCandidateCurrent(state))return;
   state.open=x.source_candidates_open||null;
   if(x.page!==pr.page||x.node!==u.id||x.revision!==pr.revision||x.snapshot!==u.snapshot||x.image_sha256!==pr.image_sha256||x.size_px?.join()!==pr.size_px?.join()){
-   prStale=true;prReady=false;prClock=null;prSelected.clear();paintRegion();
+   prStale=true;prReady=false;prClock=null;paintRegion();
    note('pr-status','Reviewstand geändert. Seite neu laden; Regionsübernahme und Freigabe gesperrt.',true);
-   // Der Grund steht in #pr-messages; die Karte nennt nur den naechsten Schritt und wiederholt ihn nicht.
+   // Der Grund steht in der Kartenrueckmeldung; die Karte nennt nur den naechsten Schritt.
    status.textContent='Nicht aktuell.';prDrawerLine(state,'nicht aktuell · Seite neu laden');return;
   }
   const [width,height]=pr.size_px;
@@ -273,13 +280,13 @@ async function prLoadCandidates(u){
    const title='Kandidat '+c.index+' · '+(c.ids.length>1?'Mehrblock · '+c.ids.length+' Blöcke':'Einzelblock')+(tier.short?' · '+tier.short:'');
    const item=button(title,()=>{
     if(!prCandidateCurrent(state)||!prReady||prBusy)return;
-    prSelected.delete(u.id);prShowCandidate(state,c);paintRegion();prCenter();
+    prShowCandidate(state,c);paintRegion();prCenter();
    });
    item.className='pr-candidate-option';item.setAttribute('aria-pressed','false');item.dataset.tier=tier.kind;
    item.append(el('span',prScoreLabel(c),'small'));options.append(item);c.button=item;
   }
   // A saved or explicitly drafted/selected region must never be silently replaced.
-  if(rows.length&&!u.source.bbox&&!prBoxes.has(u.id)&&!prSelected.has(u.id)&&!prDrag)prShowCandidate(state,rows[0]);
+  if(rows.length&&!u.source.bbox&&!prBoxes.has(u.id)&&!prDrag)prShowCandidate(state,rows[0]);
   paintRegion();prCenter();
  }catch(e){if(prCandidateCurrent(state))status.textContent='Regionssuche nicht verfügbar: '+e.message;prDrawerLine(state,'nicht verfügbar')}
 }
@@ -341,33 +348,30 @@ async function prRegionClaim(u,spec){
 }
 // Region pruefen und in die ausdrueckliche Freigabe fuehren: die Vorschau stellt den Beleg aus
 // (drawn_attested/candidate), danach oeffnet sich der Bestaetigungsdialog. Bewusst KEIN
-// automatischer Schreibvorgang - das Bestaetigungsflag bleibt der Sammelfreigabe mit Haken.
+// automatischer Schreibvorgang - das Bestaetigungsflag bleibt dem Dialog mit Haken.
 async function prReviewRegion(u,spec){
  if(!prReady||prBusy||prActive!==u.id)return;
+ // Freigeben nur nach gespeicherter Region UND bestaetigtem Knoten (Karten-Knopf bis dahin aus).
+ if(u.state!=='confirmed'||!prRegionOnly(u))return;
+ // Bereits bestaetigte, belegte Region: direkt in den Freigabedialog (Stored-Path der
+ // Batch-Route). Ein Kandidat daneben - z. B. ein Mehrblock-Vorschlag - darf die
+ // gespeicherte Region nicht verdraengen; sonst endet der Klick in einer Notice statt
+ // in einem Beleg ("Unbestätigte Teilregionen in Lesereihenfolge").
+ if(u.state==='confirmed'&&u.source?.bbox&&u.source.region_attested===true){
+  prAttested.delete(u.id);paintRegion();prOpenConfirm(u);return;
+ }
  const ids=spec&&spec.ids?spec.ids:null,box=ids?null:(spec&&spec.box)||prBox(u);
  let token=null,notice='';
  prBusy=true;prTick();
  try{
   let proof=await prRegionClaim(u,ids?{ids}:{box});token=proof.token;notice=proof.notice;
-  // Ein Beleg wird erst ab `confirmed` ausgestellt. Eine frisch gezeichnete eigene Region
-  // (proposed) wird hier bestaetigt und erneut geprueft - die Freigabe selbst bleibt dem
-  // Dialog vorbehalten, der Zustandswechsel ist im Journal sichtbar.
-  if(!token&&!ids&&u.state==='proposed'){
-   prBusy=false;prTick();
-   await changeUnit(u,'confirm',{},null,'Region bestätigt; Freigabe wird vorbereitet.');
-   const fresh=pr.units.find(x=>x.id===u.id);
-   if(fresh&&fresh.state==='confirmed'){
-    prBusy=true;prTick();
-    const again=await prRegionClaim(fresh,{box});token=again.token;notice=again.notice;
-   }
-  }
  }
  catch(e){notice='Vorschau nicht möglich: '+e.message}
  finally{prBusy=false;prTick();paintRegion()}
  if(!token){unitNote(u.id,'Keine Freigabe: '+(notice||'kein unabhängiger Beleg'),true);return}
  prAttested.set(u.id,ids?{ids}:{box});
- prSelected.clear();prSelected.add(u.id);paintRegion();
- $('pr-batch').click();
+ paintRegion();
+ prOpenConfirm(u);
 }
 async function prSaveRegion(u,box,reason,ids=null){
  if(!prReady||prBusy||prActive!==u.id||!box)return;
@@ -559,7 +563,7 @@ function prCandidatePanel(u){
  return pane;
 }
 // Region selbst markieren: Fokus auf das Original. Der Hinweis steht genau einmal - in der Karte
-// (Drawer-Zeile und Kandidatenstatus) -, nicht zusaetzlich in #pr-messages.
+// (Drawer-Zeile und Kandidatenstatus) -, nicht zusaetzlich in einer globalen Meldung.
 function prMarkRegion(u){
  if(!u||!prReady||prBusy)return;
  if(prActive!==u.id)activate(u.id);
@@ -631,8 +635,8 @@ function actorFrom(id,errorId){
  note(errorId,'Bitte Name / Kennung eingeben (maximal 128 Zeichen).',true);
  input.setAttribute('aria-invalid','true');input.focus();return null;
 }
-for(const [id,status] of [['pr-actor','pr-actor-error'],['pr-confirm-actor','pr-dialog-status']])$(id).addEventListener('input',()=>{
- if($(id).hasAttribute('aria-invalid')){ $(id).removeAttribute('aria-invalid');note(status,''); }
+$('pr-actor').addEventListener('input',()=>{
+ if($('pr-actor').hasAttribute('aria-invalid')){ $('pr-actor').removeAttribute('aria-invalid');note('pr-actor-error',''); }
 });
 function prCenter(){
  const u=pr?.units.find(x=>x.id===prActive),box=u&&prPreviewBox(u),image=$('pr-image'),viewport=$('pr-viewport');
@@ -686,10 +690,6 @@ function paintRegion(drag=null){
  }
  // A suggestion or import anchor is orientation only: approval needs a saved or personally drawn region.
  const regionOnly=unit=>!!unit.source.bbox||prBoxes.has(unit.id);
- for(const check of $('pr-units').querySelectorAll('.pr-checked')){const unit=pr.units.find(x=>x.id===check.value);
-  // Eine gespeicherte/gezeichnete Region genuegt fuer die Auswahl; ein nur angezeigter Kandidat
-  // ist Orientierung und aendert die gebuchte Region nicht (prBox nimmt Speicher vor Kandidat).
-  check.disabled=!prReady||!prBox(unit)||!regionOnly(unit)||!unit.actionable||prBusy;check.checked=prSelected.has(check.value)}
  for(const b of $('pr-units').querySelectorAll('.pr-map')){const unit=pr.units.find(x=>x.id===b.closest('.pr-card').dataset.id);b.disabled=prBusy||!prReady||!!prCandidate(unit)||!regionOnly(unit);b.hidden=!prBoxes.has(unit.id)&&unit.id!==prActive}
  for(const b of document.querySelectorAll('#pr-draw'))b.disabled=prBusy||!prReady
  // Ampel live nachziehen: eine gezeichnete Box hebt die Stufe sofort auf "ohne Beleg".
@@ -698,9 +698,12 @@ function paintRegion(drag=null){
   const pill=card.querySelector('.pr-proof');if(pill){pill.textContent=proof.label;pill.dataset.proof=proof.level}
   const f=card.querySelector('.pr-freeze');if(f)f.dataset.proof=proof.level}
  for(const b of $('pr-units').querySelectorAll('.pr-freeze')){const unit=pr.units.find(x=>x.id===b.closest('.pr-card').dataset.id);
-  // Ohne Region und ohne angezeigten Kandidaten gibt es nichts zu pruefen - Knopf bleibt weg.
-  const usable=!!prBox(unit)||!!prCandidate(unit)||!!prPrefetch.get(unit.id);
-  b.hidden=!usable;b.disabled=prBusy||!prReady||!usable||unit.conflict||!unit.renderable}
+  // Freigeben erst nach Region UND bestaetigtem Knoten: bis dahin ausgegraut, dann gruen.
+  const ready=!!unit&&prReady&&!prBusy&&prRegionOnly(unit)&&unit.state==='confirmed'&&!unit.conflict&&unit.renderable;
+  b.hidden=false;b.disabled=!ready;b.dataset.ready=ready?'true':'false';
+  b.title=ready?'Region im Original prüfen; Freigabe im Dialog ausdrücklich bestätigen'
+   :unit&&!prRegionOnly(unit)?'Zuerst eine Region speichern oder am Original aufziehen.'
+   :'Region bestätigen (Zustand confirmed), dann freigeben.'}
  const active=$('pr-active-unit');
  if(active){
   // Kandidatenknoepfe leben im Panel und sind erst gebaut, wenn es offen war.
@@ -718,7 +721,6 @@ function paintRegion(drag=null){
   const deriveBtn=active.querySelector('.pr-derive');if(deriveBtn)deriveBtn.disabled=!prReady||prBusy||!box||advisory||!!prDrag;
   for(const option of active.querySelectorAll('.pr-candidate-option'))option.disabled=!prReady||prBusy;
  }
- $('pr-batch').disabled=!prReady||!prSelected.size||prBusy;$('pr-batch').textContent='Auswahl persönlich freigeben ('+prSelected.size+')';
 }
 // Triage: der Server stuft jede Einheit als auto_pass/review_required ein. Die Anzeige ordnet
 // damit nur die Prüfreihenfolge; sie erteilt keine Freigabe und behauptet keinen Reviewzustand.
@@ -827,13 +829,17 @@ async function prPrefetchCandidates(){
   }
  }finally{prPrefetchRunning=false;paintRegion()}
 }
-function buildPage(){
+function prProgress(){
  const ok=pr.units.filter(u=>u.state==='approved').length;
  const book=currentLibrary?.books.find(b=>b.entries.some(e=>e.run_id===pr.run)), latest=book?.entries.find(e=>e.run_id===pr.run);
  $('pr-progress').textContent='PDF-Seite '+Number(pr.page.slice(1))+' · '+ok+'/'+pr.units.length+' freigegeben · '+(book?book.title+' · ':'')+'Arbeitskopie: '+(latest?.review?latest.review.approved+'/'+latest.review.total+' Einheiten freigegeben':'Fortschritt nicht verfügbar');
  $('pr-risk').textContent='Seitenklasse: '+pr.page_class+' · '+pr.hint_count+' Kontrollhinweis(e)'+(pr.hint_types.length?' · '+pr.hint_types.join(', '):'');
- $('pr-units').replaceChildren(...pr.units.map((u,i)=>{
+}
+// Eine Karte ist ein eigenes Objekt: root einmal erzeugt, bei Aenderungen (Patch) nur
+// diese Karte neu aufgebaut - nicht die ganze Seitenliste.
+function prBuildCard(u,i){
   const card=el('article',undefined,'pr-card');card.dataset.id=u.id;
+  const main=el('div',undefined,'pr-card-main panel-active');
   if(u.role_family)card.dataset.family=u.role_family;
   const depth=(u.kind==='heading'||u.role_family==='entry')?Math.max(1,Math.min(6,u.level||1)):null;
   if(depth)card.style.setProperty('--pr-level',depth);
@@ -859,21 +865,19 @@ function buildPage(){
    :'Noch keine Region: Kandidat prüfen oder Region am Original zeichnen';
   card.dataset.proof=proof.level;
   meta.append(proofPill,state);if(u.triage_decision==='review_required')meta.append(prTriageBadges(u));
-  head.append(title,meta);card.append(head);
+  head.append(title,meta);main.append(head);
   // Schicht 2 (Inhalt): gerenderter Text bzw. MathJax, ohne Metadaten dazwischen.
   const body=el('div',undefined,'pr-content');body.onclick=()=>activate(u.id);
   const heading=u.kind==='heading'?el('h'+Math.min(6,(depth||1)+2),'','pr-heading'):body;
   heading.append(renderForEditor(u.kind==='heading'?{...u,text:u.text.replace(/^#{1,6}\s+/,'')}:u)||el('pre',u.text));
-  if(heading!==body)body.append(heading);card.append(body);
+  if(heading!==body)body.append(heading);main.append(body);
   // Der Originalausschnitt gehoert zur Karte, nicht in den Drawer.
-  const evidence=el('div',undefined,'pr-evidence'),crop=el('canvas',undefined,'pr-crop');crop.hidden=true;evidence.append(crop);card.append(evidence);
+  const evidence=el('div',undefined,'pr-evidence'),crop=el('canvas',undefined,'pr-crop');crop.hidden=true;evidence.append(crop);main.append(evidence);
   // Schicht 3 (Aktionsleiste): hoechstens drei Primaeraktionen; Rest im Menue.
   // Zwei Knoepfe oeffnen ihre Karte in der Einheit: Kandidaten und Gliederung.
   // Sie stehen unter der Aktionsleiste, damit die Aktionen an ihrem Platz bleiben.
   const pane=prCandidatePanel(u);
-  const row=el('div',undefined,'pr-actions pr-card-actions'), label=el('label','','pr-select'), chk=el('input');chk.type='checkbox';chk.className='pr-checked';chk.value=u.id;
-  chk.onchange=()=>{if(chk.checked){if(prSelected.size>=12){note('pr-status','Höchstens zwölf Einheiten pro Bestätigung.',true);chk.checked=false;return;}prSelected.add(u.id);activate(u.id)}else prSelected.delete(u.id);paintRegion()};
-  label.append(chk,document.createTextNode(' Für Freigabe auswählen'));
+  const row=el('div',undefined,'pr-actions pr-card-actions');
   // „Region speichern“ erscheint nur, solange ein eigener Entwurf im Original gezeichnet ist (paintRegion).
   const map=el('button','Region speichern','pr-map');map.type='button';map.hidden=true;map.onclick=()=>{
    if(prBusy)return;
@@ -891,22 +895,18 @@ function buildPage(){
   confirmUnit.hidden=u.state!=='proposed';
   // Primaer: Region pruefen und freigeben (der frueher gewohnte Weg). Speichern ohne Freigabe
   // bleibt als Nebenweg im Menue - es belegt nichts und braucht einen zweiten Schritt.
-  const freeze=el('button','Freigeben','pr-freeze');freeze.type='button';freeze.hidden=true;
-  freeze.title='Region im Original prüfen; Freigabe im Dialog ausdrücklich bestätigen';
+  const freeze=el('button','Freigeben','pr-freeze');freeze.type='button';
+  freeze.hidden=false;freeze.disabled=true;freeze.dataset.ready='false';
+  freeze.title='Zuerst eine Region speichern und den Knoten bestätigen.';
   // Bevorzugt den angezeigten Kandidaten (Block-IDs), sonst die gezeichnete/gebuchte Box.
-  freeze.dataset.proof=prProof(u).level;
-  freeze.onclick=()=>{if(prBusy)return;activate(u.id);
-   const shown=prCandidate(u)||prPrefetch.get(u.id);
-   return prReviewRegion(u,shown?{ids:shown.ids}:{box:prBox(u)});};
-  // Altbestand: ein Vorschlag ohne Beleg kann aus `proposed` nicht freigegeben werden
-  // (Serverzustand). Der ehrliche Schritt ist zurueck auf offen - danach traegt die Pruefung.
-  if(u.state==='proposed'&&(u.source||{}).region_attested!==true){
-   freeze.textContent='Offen legen (Region neu prüfen)';
-   freeze.title='Altregion ohne Beleg: Vorschlag zurücknehmen, dann Region erneut prüfen';
-   freeze.dataset.proof=prProof(u).level;
-  freeze.onclick=()=>{if(prBusy)return;activate(u.id);
-    return changeUnit(u,'unmap',{reason:'Altregion ohne Beleg zurückgenommen; Region wird erneut geprüft.'});};
-  }
+  freeze.onclick=()=>{if(prBusy||freeze.disabled)return;
+   const current=pr.units.find(x=>x.id===u.id);
+   if(!current||current.state!=='confirmed'||!prRegionOnly(current))return;
+   activate(current.id);
+   const shown=prCandidate(current)||prPrefetch.get(current.id);
+   return prReviewRegion(current,shown?{ids:shown.ids}:{box:prBox(current)});};
+  // Altbestand ohne Beleg: Region ueber das Menue („Vorschlag zurücknehmen (offen)“)
+  // zuruecknehmen und neu pruefen; Freigeben bleibt bis confirmed ausgegraut.
   const edit=button('Bearbeiten',()=>editorPanel(card,u,'correct'));edit.title='Einheit bearbeiten (e)';
   const more=el('details',undefined,'pr-more'),menu=el('div',undefined,'pr-more-menu'),toggle=el('summary','⋯');
   toggle.setAttribute('aria-label','Weitere Aktionen');toggle.title='Weitere Aktionen';more.append(toggle,menu);
@@ -944,8 +944,8 @@ function buildPage(){
   // dann eigene Region, dann Textkorrektur; der Rest bleibt im Menue.
   // Leiste nach tatsaechlichem Bedarf: speichern -> bestaetigen -> freigeben.
   // Zeichnen und Textkorrektur liegen im Menue (seltener, aber jederzeit erreichbar).
-  row.append(label,map,confirmUnit,freeze,more);
-  card.append(row,prPanelRow(u,pane,prClassifiable.has(u.kind)));
+  row.append(map,confirmUnit,freeze,more);
+  main.append(row,prPanelRow(u,pane,prClassifiable.has(u.kind)));
   // Metadaten bleiben lesbar, aber unterhalb von Inhalt und Aktionen.
   const notes=el('div',undefined,'pr-notes');
   if(u.section)notes.append(el('p','Abschnitt: '+u.section,'small'));
@@ -964,13 +964,78 @@ function buildPage(){
    notes.append(el('p',belegt
     ?'Vorschlag mit belegter Region – noch keine Freigabe. Nächster Schritt: bestätigen, dann freigeben.'
     :'Vorschlag ohne Beleg (Altbestand) – eine Freigabe braucht eine geprüfte Region. '
-     +'Nächster Schritt: „Offen legen“ und Region erneut prüfen.','warn'));
+     +'Nächster Schritt: Vorschlag zurücknehmen (⋯) und Region erneut prüfen.','warn'));
   }else if(u.state==='pending'&&!u.actionable)notes.append(el('p','Freigabe gesperrt. Inhalt und Gruppe prüfen.','warn'));
   else if(u.state==='pending'&&!prRegionOnly(u))notes.append(el('p','Noch keine Region: Kandidat prüfen oder Region am Original zeichnen.','small'));
-  card.append(notes);
+  main.append(notes);
   const feedback=el('p','','pr-feedback small');feedback.setAttribute('role','status');
-  card.append(feedback);return card;
- }));prApplyTriage();
+  main.append(feedback);
+  const confirmView=prConfirmView(),successView=prSuccessView();
+  card.append(main,confirmView,successView);
+  prWireConfirm(card,u.id);
+  return card;
+}
+function prSyncUnits(changed=new Set()){
+ const host=$('pr-units'),ids=new Set(pr.units.map(u=>u.id));
+ for(const [id,node] of [...prCards])if(!ids.has(id)){node.remove();prCards.delete(id);prBoxes.delete(id);prAttested.delete(id);prPrefetch.delete(id);if(prActive===id){prActive=null;prCandidates=null}}
+ let prev=null;
+ for(let i=0;i<pr.units.length;i++){
+  const u=pr.units[i];let node=prCards.get(u.id);
+  if(!node||changed.has(u.id)){
+   const fresh=prBuildCard(u,i);
+   if(node)node.replaceWith(fresh);else if(prev)prev.after(fresh);else host.prepend(fresh);
+   prCards.set(u.id,fresh);node=fresh;
+  }else if((prev?prev.nextSibling:host.firstChild)!==node)host.insertBefore(node,prev?prev.nextSibling:host.firstChild);
+  prev=node;
+ }
+ if(prActive&&changed.has(prActive))prCandidates=null;
+ prProgress();prApplyTriage();
+ if(prActive&&prCards.has(prActive))activate(prActive);else paintRegion();
+}
+// Schreib-Patch anwenden: neue Revision + frische Belege fuer alle Karten + frische Units
+// der beruehrten Gruppen. Kein GET /api/page-review, kein Bild-Decode, keine Kartenschlacht.
+function applyPagePatch(result){
+ const patch=result&&result.patch;
+ if(!patch||typeof patch!=='object'||typeof patch.revision!=='number')return false;
+ pr.revision=patch.revision;
+ const byId=new Map(pr.units.map(u=>[u.id,u]));
+ for(const e of patch.envelope||[]){
+  const u=byId.get(e.id);if(!u)continue;
+  if(typeof e.revision==='number')u.revision=e.revision;
+  if(typeof e.snapshot==='string')u.snapshot=e.snapshot;
+  if(e.receipt)u.receipt=e.receipt;
+ }
+ const changed=new Set();
+ if(Array.isArray(patch.units)){
+  if(patch.full_units===true){
+   const next=[],freshIds=new Set();
+   for(const fresh of patch.units){
+    freshIds.add(fresh.id);const old=byId.get(fresh.id);
+    if(old){Object.assign(old,fresh);next.push(old)}else next.push(fresh);
+    changed.add(fresh.id);
+   }
+   for(const u of pr.units)if(!freshIds.has(u.id)){changed.add(u.id);prBoxes.delete(u.id);prAttested.delete(u.id)}
+   pr.units=next;
+  }else{
+   for(const fresh of patch.units){
+    const old=byId.get(fresh.id);
+    if(old)Object.assign(old,fresh);else pr.units.push(fresh);
+    changed.add(fresh.id);
+   }
+  }
+ }
+ // Eine gespeicherte Region verdraengt den Vorab-Kandidaten: der alte Prefetch-Eintrag
+ // wuerde sonst beim naechsten "Freigeben" wieder auf unbetaetigte Kandidaten-IDs zeigen.
+ for(const u of pr.units)if(u.source?.bbox)prPrefetch.delete(u.id);
+ prSyncUnits(changed);
+ void prPrefetchCandidates();
+ return true;
+}
+function buildPage(){
+ prProgress();
+ const host=$('pr-units');prCards.clear();
+ host.replaceChildren(...pr.units.map((u,i)=>{const card=prBuildCard(u,i);prCards.set(u.id,card);return card}));
+ prApplyTriage();
  if(prActive)activate(prActive);else paintRegion();
 }
 function prEditStatus(pane,text,error=false){const p=pane?.querySelector('.pr-edit-status');if(!p)return;p.textContent=text||'';p.classList.toggle('error',!!text&&error)}
@@ -983,7 +1048,7 @@ function editorPanel(card,u,operation,part=null){
  if(operation==='insert_table_row'){pos.type='number';pos.min=0;pos.value=0;input.placeholder='Eine Zelle pro Zeile';const l=el('label','Einfügeposition (0 = vor der ersten Zeile) ');l.append(pos);pane.append(l)}
  pane.append(input,save||button('Speichern (keine Freigabe)',()=>part?changeUnit(u,'correct_units',{member_id:part.id,text:input.value},pane):changeUnit(u,operation,operation==='insert_table_row'?{position:Number(pos.value),cells:input.value.split('\n')}:{text:input.value})),button('Abbrechen',()=>{prEdit=null;pane.remove()}));
  if(status)pane.append(status);
- card.append(pane);input.focus();
+ (card.querySelector?.('.pr-card-main')||card).append(pane);input.focus();
 }
 function fields(u){return {group_id:u.id,revision:pr.revision,snapshot:u.snapshot,receipt:u.receipt,displayed:u.members}}
 async function changeUnit(u,action,extra,pane=null,tail=''){
@@ -997,8 +1062,10 @@ async function changeUnit(u,action,extra,pane=null,tail=''){
   const data=action==='correct_units'?{action,actor,human_confirmed:true,items:[{...fields(u),...extra}]}
                                     :{...fields(u),action,actor,human_confirmed:true,...extra};
   const result=await api('/api/page-edit',{run:context.run,page:context.page,...timing,data});
-  prClock=null;
-  committed=true;prEdit=null;await openPageReview(context.entry,context.page,u.id,{afterWrite:true});
+  committed=true;prEdit=null;
+  const applied=pr===context&&applyPagePatch(result);
+  if(!applied) await openPageReview(context.entry,context.page,u.id,{afterWrite:true});
+  else {prClock=null;prStart();}
   const message=(action==='map'?'Region gespeichert – keine Freigabe (Zustand proposed, Vorschlag).'
     :action==='confirm'?'Bestätigt – Zustand confirmed (keine Freigabe).'
     :action==='approve'?'Freigegeben ohne Region (Quelle fehlt, ausdrücklich quittiert).'
@@ -1088,10 +1155,12 @@ async function prJointSave(){
  const {initiator,context}=prJoint;
  prBusy=true;prTick();$('pr-joint-save').disabled=true;$('pr-joint-cancel').disabled=true;let committed=false;
  try{
-  await api('/api/page-edit',{run:context.run,page:context.page,data:{action:'correct_units',actor,human_confirmed:true,
+  const result=await api('/api/page-edit',{run:context.run,page:context.page,data:{action:'correct_units',actor,human_confirmed:true,
    items:changed.map(item=>({...item.claim,...(item.member?{member_id:item.member}:{}),text:item.text}))}});
-  committed=true;prClock=null;$('pr-joint-dialog').close();prJoint=null;
-  await openPageReview(context.entry,context.page,initiator,{afterWrite:true});
+  committed=true;$('pr-joint-dialog').close();prJoint=null;
+  const applied=pr===context&&applyPagePatch(result);
+  if(!applied) await openPageReview(context.entry,context.page,initiator,{afterWrite:true});
+  else {prClock=null;prStart();}
   note('pr-status',changed.length+' Einheit(en) atomar korrigiert · keine Freigabe erteilt.');
  }catch(e){
   const message=(committed?'Gespeichert; Anzeige neu laden: ':e.status?'Nicht gespeichert: ':'Speicherstatus unklar. Vor erneutem Speichern neu laden: ')+e.message;
@@ -1104,8 +1173,16 @@ $('pr-joint-actor').oninput=prJointPreview;$('pr-joint-save').onclick=prJointSav
 $('pr-svg').onpointerdown=e=>{if(!prReady||!prActive||prBusy||e.button!==0)return;prDrag=prPoint(e);$('pr-svg').setPointerCapture(e.pointerId)};
 $('pr-svg').onpointermove=e=>{if(prDrag)paintRegion(prRect(prDrag,prPoint(e)))};
 $('pr-svg').onpointercancel=()=>{prDrag=null;paintRegion()};
-$('pr-svg').onpointerup=e=>{if(!prDrag)return;const box=prRect(prDrag,prPoint(e));prDrag=null;if(box[2]-box[0]>=3&&box[3]-box[1]>=3){prBoxes.set(prActive,box);prSelected.delete(prActive);$('pr-drawhint').hidden=true;if(prCandidates?.unit.id===prActive)prShowCandidate(prCandidates,null)}paintRegion()};
-function prGo(p){if(p&&!prBusy&&!$('pr-dialog').open&&!entryLoading)openPageReview(pr.entry,p).catch(e=>note('pr-status','Seitenreview nicht verfügbar. Freigabe gesperrt. '+e.message,true));else if(pr)$('pr-page').value=prTarget||pr.page;}
+$('pr-svg').onpointerup=e=>{if(!prDrag)return;const box=prRect(prDrag,prPoint(e));prDrag=null;if(box[2]-box[0]>=3&&box[3]-box[1]>=3){prBoxes.set(prActive,box);$('pr-drawhint').hidden=true;if(prCandidates?.unit.id===prActive)prShowCandidate(prCandidates,null)}paintRegion()};
+function prGo(p){
+ if(p&&!prBusy&&!prConfirmUnit&&!entryLoading){
+  const entry=prBookEntry(p)||pr.entry;
+  const go=entry!==pr.entry&&typeof openEntry==='function'
+   ?openEntry(entry,Number(p.slice(1)),'page',undefined,{keepBook:true})
+   :openPageReview(entry,p);
+  go.catch(e=>note('pr-status','Seitenreview nicht verfügbar. Freigabe gesperrt. '+e.message,true));
+ } else if(pr)$('pr-page').value=prTarget||pr.page;
+}
 $('pr-page').onchange=()=>prGo($('pr-page').value);$('pr-prev').onclick=()=>prGo(pr.pages[pr.pages.indexOf(pr.page)-1]);$('pr-next').onclick=()=>prGo(pr.pages[pr.pages.indexOf(pr.page)+1]);
 $('pr-unchecked').onclick=()=>{const start=pr.units.findIndex(u=>u.id===prActive),next=[...pr.units.slice(start+1),...pr.units.slice(0,start+1)].find(u=>u.state!=='approved');if(next){activate(next.id);[...$('pr-units').children].find(c=>c.dataset.id===next.id)?.scrollIntoView({block:'center'})}else note('pr-status','Keine ungeprüfte Inhaltseinheit auf dieser Seite.')};
 $('pr-add').onclick=()=>{const row=el('div');$('pr-units').append(row);editorPanel(row,pr.root_review,'add_unit');row.scrollIntoView({block:'center'})};
@@ -1117,75 +1194,161 @@ $('pr-legacy').onclick=async()=>{
  $('page').value=pr.page;fillNodes(prActive||'');
  $('comparison-panel').scrollIntoView({block:'start'});await selectionChanged();
 };
-const prDialog=$('pr-dialog'),prDialogSlot=$('pr-dialog-slot');
-function prPositionDialog(){
- if(!prDialog.open)return;
- const box=prDialogSlot.getBoundingClientRect();
- const width=window.innerWidth,height=window.innerHeight;
- // On a short or narrow window keep the controls reachable instead of clipping the dialog.
- const side=box.width>=300&&box.top>=0&&box.bottom<=height;
- const dialogWidth=side?box.width:Math.min(width,Math.max(box.width,420));
- const dialogHeight=side?box.height:Math.min(height,Math.max(box.height,380));
- const left=Math.max(0,Math.min(box.left,width-dialogWidth));
- for(const [key,value] of Object.entries({top:side?box.top:height-dialogHeight,left,width:dialogWidth,height:dialogHeight}))
-  prDialog.style.setProperty('--pr-dock-'+key,value+'px');
+// In-Place-Bestaetigung in der jeweiligen Karte (Vorlage:
+// open-webui/ideas/ui_card_zu_best_tigungsdialog.html): Karte -> Bestaetigung -> Erfolg.
+const PR_SVG_NS='http://www.w3.org/2000/svg';
+function prSvg(viewBox,parts){
+ const svg=document.createElementNS(PR_SVG_NS,'svg');svg.setAttribute('viewBox',viewBox);svg.setAttribute('aria-hidden','true');
+ for(const [tag,attrs] of parts){const node=document.createElementNS(PR_SVG_NS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);svg.append(node)}
+ return svg;
 }
-new ResizeObserver(prPositionDialog).observe(prDialogSlot);
-window.addEventListener('resize',prPositionDialog);
-window.addEventListener('scroll',prPositionDialog,{passive:true});
-prDialog.addEventListener('close',prCenter);
-$('pr-batch').onclick=()=>{
- if(!prReady||!prSelected.size||prBusy||prEdit)return;
- $('pr-confirm-check').checked=false;$('pr-confirm-check').removeAttribute('aria-invalid');
- $('pr-confirm-actor').value=$('pr-actor').value;$('pr-confirm-actor').removeAttribute('aria-invalid');
- $('pr-reload').hidden=true;$('pr-confirm').disabled=false;note('pr-dialog-status','');
- $('pr-confirm-items').replaceChildren(...pr.units.filter(u=>prSelected.has(u.id)).map(u=>{
-  const item=el('li'),crop=el('canvas');
-  prCrop(crop,prBox(u));
-  item.append(el('strong',prLabel(u.role||u.kind)+' · '+prBox(u).join(', ')),crop,renderForEditor(u)||el('pre',u.text));
-  if(u.members.length>1){const detail=el('details');detail.append(el('summary','Gruppenmitglieder ('+u.members.length+')'));for(const t of u.member_texts.slice(1))detail.append(el('pre',t));item.append(detail)}return item;
- }));
- const frame=$('pr-original').getBoundingClientRect();
- if(frame.top<0||frame.bottom>window.innerHeight)$('pr-original').scrollIntoView({block:'start'});
- prDialog.showModal();prPositionDialog();prCenter();
- if(!$('pr-confirm-actor').value.trim())$('pr-confirm-actor').focus({preventScroll:true});
-};
-$('pr-cancel').onclick=()=>{if(!prBusy)$('pr-dialog').close()};
-$('pr-dialog').addEventListener('cancel',e=>{if(prBusy)e.preventDefault()});
-$('pr-confirm-check').onchange=()=>{
- if($('pr-confirm-check').hasAttribute('aria-invalid')){$('pr-confirm-check').removeAttribute('aria-invalid');note('pr-dialog-status','')}
-};
-$('pr-reload').onclick=async()=>{
- if(prBusy)return;const context=pr;
- $('pr-dialog').close();
- try{await openPageReview(context.entry,context.page,prActive);note('pr-status','Seite neu geladen. Einheiten und Regionen erneut prüfen und auswählen.');}
+function prAfterFrame(ms){
+ return new Promise(resolve=>{
+  if(document.hidden){resolve();return}
+  const end=performance.now()+ms,done=()=>{document.removeEventListener('visibilitychange',onHide);resolve()},onHide=()=>{if(document.hidden)done()};
+  document.addEventListener('visibilitychange',onHide);
+  const tick=()=>{if(performance.now()>=end)done();else requestAnimationFrame(tick)};
+  requestAnimationFrame(tick);
+ });
+}
+function prSetPanel(el,state){if(!el)return;el.classList.remove('panel-active','panel-exit-up','panel-enter-down');el.classList.add(state);el.inert=state!=='panel-active';}
+function prCardPanels(card){return {main:card.querySelector('.pr-card-main'),confirm:card.querySelector('.pr-confirm-view'),success:card.querySelector('.pr-success-view')};}
+function prShowConfirm(card){
+ const p=prCardPanels(card);if(!p.main||!p.confirm)return;
+ prSetPanel(p.main,'panel-exit-up');prSetPanel(p.confirm,'panel-active');prSetPanel(p.success,'panel-enter-down');
+}
+function prShowConfirmSuccess(card){
+ const p=prCardPanels(card);if(!p.main||!p.confirm||!p.success)return;
+ prSetPanel(p.main,'panel-exit-up');prSetPanel(p.confirm,'panel-exit-up');prSetPanel(p.success,'panel-active');
+}
+function prCloseConfirm(card=null,focus=false){
+ const id=card?.dataset.id||prConfirmUnit;if(!id)return;
+ const target=card||prCards.get(id),p=target&&prCardPanels(target);
+ if(p){prSetPanel(p.main,'panel-active');prSetPanel(p.confirm,'panel-enter-down');prSetPanel(p.success,'panel-enter-down');}
+ if(target){target.classList.remove('pr-height-locked');target.style.removeProperty('--pr-lock-h');}
+ if(prConfirmUnit===id)prConfirmUnit=null;
+ if(focus){const btn=target?.querySelector('.pr-freeze');if(btn&&!btn.hidden&&!btn.disabled)btn.focus({preventScroll:true});}
+}
+function prConfirmView(){
+ const view=el('section',undefined,'pr-confirm-view panel-enter-down');
+ view.setAttribute('role','alertdialog');view.setAttribute('aria-modal','false');view.setAttribute('aria-label','Persönliche Freigabe');view.inert=true;
+ const head=el('div',undefined,'pr-confirm-head'),icon=el('div',undefined,'pr-confirm-icon');icon.setAttribute('aria-hidden','true');
+ icon.append(prSvg('0 0 24 24',[['path',{d:'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z','fill':'none','stroke':'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}]]));
+ head.append(icon,el('h3','Diesen Knoten freigeben?','pr-confirm-title'),el('p',undefined,'pr-confirm-desc'));
+ const preview=el('div',undefined,'pr-confirm-preview'),crop=el('canvas',undefined,'pr-confirm-crop'),text=el('div',undefined,'pr-confirm-text');
+ preview.append(crop,text);
+ const controls=el('div',undefined,'pr-confirm-controls');
+ const field=el('label',undefined,'pr-confirm-field');field.append(document.createTextNode('Name / Kennung '));
+ const actor=el('input',undefined,'pr-confirm-actor');actor.maxLength=128;actor.autocomplete='name';field.append(actor);
+ const agree=el('label',undefined,'pr-confirm-agree'),check=el('input');check.type='checkbox';check.className='pr-confirm-check';
+ agree.append(check,document.createTextNode(' Ich habe die Einheit und ihre markierte Originalregion persönlich geprüft.'));
+ const status=el('p',undefined,'pr-confirm-status');status.setAttribute('role','alert');
+ const actions=el('div',undefined,'pr-actions pr-confirm-actions');
+ const cancel=el('button','Abbrechen','pr-confirm-cancel');cancel.type='button';
+ const submit=el('button','Verbindlich freigeben','pr-confirm-submit pr-primary');submit.type='button';
+ const reload=el('button','Seite neu laden','pr-confirm-reload');reload.type='button';reload.hidden=true;
+ actions.append(cancel,submit,reload);
+ controls.append(field,agree,status,actions);
+ view.append(head,preview,controls);
+ return view;
+}
+function prSuccessView(){
+ const view=el('section',undefined,'pr-success-view panel-enter-down');
+ view.setAttribute('role','status');view.setAttribute('aria-live','polite');view.inert=true;
+ const icon=el('div',undefined,'pr-success-icon');icon.setAttribute('aria-hidden','true');
+ icon.append(prSvg('0 0 52 52',[['circle',{class:'pr-checkmark-circle',cx:'26',cy:'26',r:'24'}],['path',{class:'pr-checkmark-check',d:'M15 27l7.5 7.5L37 18'}]]));
+ view.append(icon,el('h3','Bestätigt!','pr-success-title'),el('p','Freigabe gespeichert.','pr-success-desc'));
+ return view;
+}
+function prConfirmStatus(view,text='',error=false){const p=view.querySelector('.pr-confirm-status');if(!p)return;p.textContent=text;p.classList.toggle('error',!!text&&error)}
+function prConfirmActor(view){
+ const input=view.querySelector('.pr-confirm-actor'),status=view.querySelector('.pr-confirm-status'),name=input.value.trim();
+ if(name&&name.length<=128){input.removeAttribute('aria-invalid');if(status&&!status.classList.contains('error'))status.textContent='';return name}
+ prConfirmStatus(view,'Bitte Name / Kennung eingeben (maximal 128 Zeichen).',true);
+ input.setAttribute('aria-invalid','true');input.focus();return null;
+}
+function prWireConfirm(card,id){
+ const view=card.querySelector('.pr-confirm-view');if(!view)return;
+ const check=view.querySelector('.pr-confirm-check'),actor=view.querySelector('.pr-confirm-actor');
+ check.onchange=()=>{if(check.hasAttribute('aria-invalid')){check.removeAttribute('aria-invalid');prConfirmStatus(view,'')}};
+ actor.oninput=()=>{if(actor.hasAttribute('aria-invalid')){actor.removeAttribute('aria-invalid');prConfirmStatus(view,'')}};
+ view.querySelector('.pr-confirm-cancel').onclick=()=>{if(!prBusy)prCloseConfirm(card,true)};
+ view.querySelector('.pr-confirm-reload').onclick=()=>void prReloadAfterConfirm(card);
+ view.querySelector('.pr-confirm-submit').onclick=()=>void prConfirmSubmit(card);
+}
+// Ausschnitt im Bestaetigungsdialog dynamisch an die Kartenhoehe anpassen:
+// nie groesser als der sichtbare Vorschaubereich, Buchzeilen ~20 px (Scale <= 0.7).
+const PR_CROP_MAX_SCALE=0.7;
+function prFitConfirmCrop(view,box){
+ const canvas=view.querySelector('.pr-confirm-crop'),preview=view.querySelector('.pr-confirm-preview');
+ if(!canvas||!preview||!box)return;
+ const cs=getComputedStyle(preview);
+ const padX=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0);
+ const padY=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
+ const availW=Math.max(60,preview.clientWidth-padX-12);
+ const availH=Math.max(28,preview.clientHeight-padY-8);
+ const w=Math.max(1,box[2]-box[0]),h=Math.max(1,box[3]-box[1]);
+ const scale=Math.min(PR_CROP_MAX_SCALE,1,availW/w,availH/h);
+ const cssW=Math.max(1,Math.round(w*scale)),cssH=Math.max(1,Math.round(h*scale));
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ canvas.width=Math.max(1,Math.round(cssW*dpr));canvas.height=Math.max(1,Math.round(cssH*dpr));
+ canvas.style.width=cssW+'px';canvas.style.height=cssH+'px';canvas.style.maxWidth='100%';
+ canvas.getContext('2d').drawImage($('pr-image'),box[0],box[1],w,h,0,0,canvas.width,canvas.height);
+}
+function prOpenConfirm(u){
+ if(!prReady||prBusy||prEdit||!u)return;
+ const card=prCards.get(u.id);if(!card)return;
+ if(prConfirmUnit&&prConfirmUnit!==u.id)prCloseConfirm(prCards.get(prConfirmUnit));
+ const view=card.querySelector('.pr-confirm-view');if(!view)return;
+ prConfirmUnit=u.id;
+ const lockH=Math.round(card.getBoundingClientRect().height);
+ if(lockH>0){card.style.setProperty('--pr-lock-h',lockH+'px');card.classList.add('pr-height-locked')}
+ const actor=view.querySelector('.pr-confirm-actor'),check=view.querySelector('.pr-confirm-check'),
+       submit=view.querySelector('.pr-confirm-submit'),cancel=view.querySelector('.pr-confirm-cancel'),reload=view.querySelector('.pr-confirm-reload');
+ check.checked=false;check.removeAttribute('aria-invalid');
+ actor.value=$('pr-actor').value;actor.removeAttribute('aria-invalid');
+ reload.hidden=true;submit.disabled=false;submit.textContent='Verbindlich freigeben';cancel.disabled=false;prConfirmStatus(view,'');
+ const box=prBox(u);
+ view.querySelector('.pr-confirm-desc').textContent=prLabel(u.role||u.proposed||u.kind)+' · '+u.id+' · Region '+(box?box.join(', '):'—');
+ const crop=view.querySelector('.pr-confirm-crop');
+ crop.hidden=!box;
+ const text=view.querySelector('.pr-confirm-text');
+ text.replaceChildren(renderForEditor(u)||el('pre',u.text));
+ if(u.members.length>1){const detail=el('details');detail.append(el('summary','Gruppenmitglieder ('+u.members.length+')'));for(const t of u.member_texts.slice(1))detail.append(el('pre',t));text.append(detail)}
+ prShowConfirm(card);
+ if(box)prFitConfirmCrop(view,box);
+ card.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ (actor.value.trim()?check:actor).focus({preventScroll:true});
+}
+async function prReloadAfterConfirm(card){
+ if(prBusy)return;const context=pr,id=card?.dataset.id;
+ if(prConfirmUnit)prCloseConfirm(card);
+ try{await openPageReview(context.entry,context.page,id);note('pr-status','Seite neu geladen. Einheiten und Regionen erneut prüfen.');}
  catch(e){note('pr-status','Seite konnte nicht neu geladen werden: '+e.message,true)}
-};
-$('pr-confirm').onclick=async()=>{
+}
+async function prConfirmSubmit(card){
  if(prBusy)return;
- if(!prReady||prTarget!==pr.page||$('pr-page').value!==pr.page||run!==pr.run){note('pr-dialog-status',staleReview,true);$('pr-confirm').disabled=true;$('pr-reload').hidden=false;return;}
- const actor=actorFrom('pr-confirm-actor','pr-dialog-status');if(!actor)return;
- if(!$('pr-confirm-check').checked){
-  note('pr-dialog-status','Bitte die persönliche Prüfung ausdrücklich bestätigen.',true);
-  $('pr-confirm-check').setAttribute('aria-invalid','true');$('pr-confirm-check').focus();return;
- }
- const selected=pr.units.filter(u=>prSelected.has(u.id));
+ const id=card?.dataset.id,view=card?.querySelector('.pr-confirm-view');
+ if(!view||prConfirmUnit!==id)return;
+ const check=view.querySelector('.pr-confirm-check'),submit=view.querySelector('.pr-confirm-submit'),
+       cancel=view.querySelector('.pr-confirm-cancel'),reload=view.querySelector('.pr-confirm-reload');
+ if(!prReady||prTarget!==pr.page||$('pr-page').value!==pr.page||run!==pr.run){prConfirmStatus(view,staleReview,true);submit.disabled=true;reload.hidden=false;return}
+ const actor=prConfirmActor(view);if(!actor)return;
+ if(!check.checked){prConfirmStatus(view,'Bitte die persönliche Prüfung ausdrücklich bestätigen.',true);check.setAttribute('aria-invalid','true');check.focus();return}
+ const selected=pr.units.filter(u=>u.id===id);
+ if(!selected.length){prConfirmStatus(view,'Diese Einheit ist nicht mehr verfügbar. Bitte Seite neu laden.',true);submit.disabled=true;reload.hidden=false;return}
  const context=pr;
  $('pr-actor').value=actor;$('pr-actor').removeAttribute('aria-invalid');note('pr-actor-error','');
  const timing=prSample();prBusy=true;prTick();let committed=false;
- $('pr-confirm').disabled=true;$('pr-cancel').disabled=true;
+ submit.disabled=true;cancel.disabled=true;
  try{
   // Je Einheit zuerst der signierte Vorschau-Beleg: ohne ihn ist die Freigabe gesperrt.
   // Eine bereits bestätigte Einheit mit gebuchter Region bleibt der gespeicherte Zustand.
   const units=[],unbelegt=[],bestatigen=[];
   for(const u of selected){
-   // Der beleglose Kurzweg gilt nur, wenn die gebuchte Region auch belegt ist - sonst
-   // traegt die Freigabe die Herkunft 'drawn' und der Server verweigert sie zu Recht.
    if(u.state==='confirmed'&&u.source?.bbox&&u.source.region_attested===true){
     units.push({...fields(u),bbox:u.source.bbox});continue}
    if(u.state==='proposed'&&u.source?.region_attested===true){bestatigen.push(u.id);continue}
-   // Der Dialog wiederholt die Vorschau mit genau der Spezifikation, die schon belegt wurde
-   // (Kandidat ueber IDs oder gezeichnete Box) - sonst faellt er auf die gebuchte Box zurueck.
    let proof=null;
    try{proof=await prRegionClaim(u,prAttested.get(u.id)||{box:prBox(u)})}catch(e){proof=null}
    if(!proof||!proof.token){unbelegt.push(u.id);continue}
@@ -1195,29 +1358,46 @@ $('pr-confirm').onclick=async()=>{
    const parts=[];
    if(unbelegt.length)parts.push('kein unabhängiger Beleg für '+unbelegt.join(', ')+' (Region selbst aufziehen oder ⋯ → Ohne Region freigeben)');
    if(bestatigen.length)parts.push('zuerst bestätigen: '+bestatigen.join(', '));
-   note('pr-dialog-status','Keine Freigabe gespeichert: '+parts.join('; ')+'.',true);
+   prConfirmStatus(view,'Keine Freigabe gespeichert: '+parts.join('; ')+'.',true);
    return;
   }
-  note('pr-dialog-status','Freigabe wird gespeichert …');paintRegion();
+  prConfirmStatus(view,'Freigabe wird gespeichert …');paintRegion();
   const result=await api('/api/page-batch',{run:context.run,page:context.page,actor,confirmed:true,units,...timing});committed=true;prClock=null;
-  $('pr-dialog').close();
-  await openPageReview(context.entry,context.page,selected[0].id,{afterWrite:true});
+  prShowConfirmSuccess(card);
+  await prAfterFrame(650);
+  if(prConfirmUnit===id)prConfirmUnit=null;
+  for(const u of selected)prAttested.delete(u.id);
+  const lockH=card.style.getPropertyValue('--pr-lock-h');
+  const applied=pr===context&&applyPagePatch(result);
+  if(!applied)await openPageReview(context.entry,context.page,selected[0].id,{afterWrite:true});
+  else{
+   if(lockH){const fresh=prCards.get(id);if(fresh){fresh.style.setProperty('--pr-lock-h',lockH);fresh.classList.add('pr-height-locked')}}
+   prClock=null;prStart()}
   const message='Persönliche Freigabe gespeichert.'+prTimingMessage(result);
   note('pr-status',message);for(const u of selected)unitNote(u.id,message);
   loadLibrary().catch(()=>{});
  }catch(e){
   if(committed){note('pr-status','Freigabe gespeichert; Anzeige neu laden: '+e.message,true);unitNote(selected[0].id,'Freigabe gespeichert; Anzeige neu laden.',true);}
   else{
-   note('pr-dialog-status',(e.status?'Keine Freigabe gespeichert: ':'Speicherstatus unklar. Vor einem neuen Versuch Seite neu laden: ')+e.message,true);
-   $('pr-reload').hidden=false;
+   prConfirmStatus(view,(e.status?'Keine Freigabe gespeichert: ':'Speicherstatus unklar. Vor einem neuen Versuch Seite neu laden: ')+e.message,true);
+   reload.hidden=false;
   }
- }finally{prBusy=false;prTick();$('pr-cancel').disabled=false;$('pr-confirm').disabled=!$('pr-reload').hidden;paintRegion()}
-};
+ }finally{
+  prBusy=false;prTick();
+  if(view.isConnected){cancel.disabled=false;submit.disabled=!reload.hidden}
+  paintRegion();
+ }
+}
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||!prConfirmUnit||prBusy)return;
+ const card=prCards.get(prConfirmUnit);if(!card)return;
+ e.preventDefault();prCloseConfirm(card,true);
+});
 
 // Tastatur im Seitenreview (Redesign): j/k Einheit wechseln, e bearbeiten, m Region markieren, n naechste Queue-Seite.
 // Aktiv nur bei sichtbarem Seitenreview, ohne Texteingabe, Dialog, offenen Editor oder Modifikator.
 function prKeysActive(e){
- if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return false;
+ if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||prConfirmUnit)return false;
  if($('tabpanel-review').hidden||$('page-review').hidden||!pr||prEdit)return false;
  return !shortcutsBlocked();
 }
