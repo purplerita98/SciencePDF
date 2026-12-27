@@ -137,6 +137,33 @@ def _attach_triage(run_dir,page_id,payload,profile='native'):
  payload['triage']=summary
  return payload
 
+# Aktionen, die Gruppen anlegen/entfernen: die UI bekommt die vollstaendige Unit-Liste,
+# weil sich Reihenfolge und Anzahl aendern koennen.
+STRUCTURAL_ACTIONS=('add_unit','remove_unit','insert_table_row')
+
+def write_patch(engine,page,event,*,full=False):
+ """Frischer Schreib-Patch nach einer Seitenaktion (rein lesend, kein Journal).
+
+ Liefert die neue Seitenrevision, frische Schreib-Belege (snapshot/receipt) fuer alle
+ Gruppen und die frisch projizierte Units der beruehrten Gruppen. So koennen einzelne
+ Karten ohne Vollreload aktualisiert werden; `full=True` liefert alle Units (Struktur)."""
+ view,snap,control=engine.knowledge_snapshot(page)
+ pages=engine.pages()
+ source=source_artifact(engine.path,page)
+ status=web._object(web._read(engine.path,page,'status.json'))
+ fresh=present_page(view,snap,control,pages,source,(status or {}).get('metrics'))
+ touched=set()
+ if isinstance(event,dict):
+  gid=event.get('group_id')
+  if isinstance(gid,str):touched.add(gid)
+  for item in event.get('items') or []:
+   if isinstance(item,dict) and isinstance(item.get('group_id'),str):touched.add(item['group_id'])
+ units=[u for u in fresh.get('units') or [] if full or u.get('id') in touched]
+ return dict(revision=view['revision'],full_units=bool(full),
+             envelope=[dict(id=g['id'],revision=g['revision'],snapshot=g['snapshot'],receipt=g['receipt'])
+                       for g in view['groups']],
+             units=units)
+
 def triage_overview(run,profile='native'):
  """Triage je Seite fuer die Queue-Navigation: ein Lauf, rein lesend, ohne Schreibpfad."""
  result=triage_run(Path(run),profile=profile);queued={}
@@ -524,7 +551,17 @@ class Handler(BaseHTTPRequestHandler):
      check_route('/api/page-edit', d['data'].get('action'))
      # Angebotene Geometrie serverseitig (fail-closed): die Huelle ist kein Beleg.
      e.region_offers=offered_geometry(e.path,{})
+     action=d['data'].get('action')
      r=e.act(page,d['data'],route='/api/page-edit')
+    # Der Schreibvorgang ist bereits journalisiert; ein Fehler beim Patch darf die
+    # Antwort nicht zu einem Fehler machen (kein Doppelschreiben). Die UI faellt ohne
+    # `patch` auf das vollstaendige Neuladen zurueck.
+    if isinstance(r,dict):
+     try:
+      r['patch']=write_patch(e,page,r.get('event') or {},
+                             full=self.path=='/api/page-edit' and action in STRUCTURAL_ACTIONS)
+     except Exception:
+      traceback.print_exc()
     if sample is not None:
      try:
       page_timing.record(APP/'review-timing',d['run'],page,r,sample)

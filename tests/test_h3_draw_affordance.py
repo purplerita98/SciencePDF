@@ -33,11 +33,13 @@ class DrawAffordance(unittest.TestCase):
     def test_navigation_only_label_only_claims_multiple_parts_for_several_blocks(self):
         self.assertIn("c.ids.length>1?' · Hülle aus mehreren Teilen':' · abgeleitete Blockgeometrie ohne Textanker'", self.js)
 
-    def test_freigeben_confirms_a_fresh_drawn_region_before_the_dialog(self):
-        # Der Beleg wird erst ab `confirmed` ausgestellt; eine frische eigene Region (proposed)
-        # wird beim Freigeben zuerst bestaetigt, die Freigabe selbst bleibt im Dialog.
-        self.assertIn("u.state==='proposed'", self.js)
-        self.assertIn("'Region bestätigt; Freigabe wird vorbereitet.'", self.js)
+    def test_freigeben_is_gated_until_region_is_confirmed(self):
+        # Freigeben ist erst aktiv (und gruen), wenn eine Region existiert und der Knoten
+        # bestaetigt (confirmed) ist. Der fruehere automatische Bestaetigen-Schritt beim
+        # Freigeben ist entfernt; der Karten-Knopf bleibt bis dahin ausgegraut.
+        self.assertNotIn("'Region bestätigt; Freigabe wird vorbereitet.'", self.js)
+        self.assertIn("if(u.state!=='confirmed'||!prRegionOnly(u))return;", self.js)
+        self.assertIn("prRegionOnly(unit)&&unit.state==='confirmed'", self.js)
 
 
 if __name__ == '__main__':

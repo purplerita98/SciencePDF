@@ -130,6 +130,78 @@ class Q2FTiming(Q2FFixture):
         self.assertFalse(any(u['verification_class']=='verified_region' for u in q2e.collect_checked(self.run)['units']))
 
 
+class Q2FWritePatch(Q2FFixture):
+    """Schreibantworten liefern einen Patch: Revision, frische Belege fuer alle Karten, frische Units."""
+
+    def page(self):
+        return self.call(f'/api/page-review?run={RUN}&page={PAGE}')
+
+    def unit(self, view, ident):
+        return next(u for u in view['units'] if u['id'] == ident)
+
+    def test_batch_returns_patch_with_envelope_and_touched_unit(self):
+        before = self.page()
+        box = [20, 20, 100, 60]
+        first = self.fields('d0002') | {'bbox': box, 'claim': self.claim('d0002', box)}
+        result = self.batch([first])
+        patch = result['patch']
+        self.assertEqual(patch['revision'], result['revision'])
+        self.assertFalse(patch['full_units'])
+        self.assertEqual([u['id'] for u in patch['units']], ['d0002'])
+        self.assertEqual(patch['units'][0]['state'], 'approved')
+        env = {e['id']: e for e in patch['envelope']}
+        old = self.unit(before, 'd0003')
+        self.assertEqual(env['d0003']['revision'], patch['revision'])
+        self.assertNotEqual(env['d0003']['snapshot'], old['snapshot'])
+        self.assertNotEqual(env['d0003']['receipt'], old['receipt'])
+
+    def test_envelope_token_allows_next_card_without_page_reload(self):
+        before = self.page()
+        box2, box3 = [20, 20, 100, 60], [20, 70, 100, 90]
+        first = self.fields('d0002') | {'bbox': box2, 'claim': self.claim('d0002', box2)}
+        r1 = self.batch([first])
+        env3 = next(e for e in r1['patch']['envelope'] if e['id'] == 'd0003')
+        u3 = self.unit(before, 'd0003')
+        nxt = dict(group_id='d0003', revision=r1['patch']['revision'], snapshot=env3['snapshot'],
+                   receipt=env3['receipt'], displayed=u3['members'], bbox=box3,
+                   claim=self.claim('d0003', box3))
+        r2 = self.batch([nxt])
+        self.assertEqual(r2['revision'], r1['patch']['revision'] + 1)
+        self.assertEqual(self.unit({'units': r2['patch']['units']}, 'd0003')['state'], 'approved')
+
+    def test_stale_snapshot_without_envelope_is_rejected(self):
+        before = self.page()
+        box2, box3 = [20, 20, 100, 60], [20, 70, 100, 90]
+        first = self.fields('d0002') | {'bbox': box2, 'claim': self.claim('d0002', box2)}
+        self.batch([first])
+        u3 = self.unit(before, 'd0003')
+        stale = dict(group_id='d0003', revision=u3['revision'], snapshot=u3['snapshot'],
+                     receipt=u3['receipt'], displayed=u3['members'], bbox=box3,
+                     claim=self.claim('d0003', box3))
+        with self.assertRaises(HTTPError) as fail:
+            self.batch([stale])
+        self.assertEqual(fail.exception.code, 409)
+
+    def test_page_edit_returns_patch(self):
+        box = [20, 20, 100, 60]
+        r = self.edit('d0002', 'map', bbox=box, reason='Fixture: Patch nach map')
+        patch = r['patch']
+        self.assertEqual(patch['revision'], r['revision'])
+        self.assertEqual([u['id'] for u in patch['units']], ['d0002'])
+        self.assertEqual(patch['units'][0]['state'], 'proposed')
+        self.assertIn('d0003', {e['id'] for e in patch['envelope']})
+
+    def test_structural_edit_returns_complete_unit_list(self):
+        before = self.page()
+        known = {u['id'] for u in before['units']}
+        r = self.edit('d0003', 'add_unit', text='Neue Einheit für den Patch-Test.')
+        patch = r['patch']
+        self.assertTrue(patch['full_units'])
+        ids = [u['id'] for u in patch['units']]
+        self.assertTrue(known <= set(ids))
+        self.assertGreater(len(ids), len(known))
+
+
 class ImportProtocolDeletion(Q2FFixture):
     """Importprotokoll loeschen: Auftrag + leere Arbeitskopie in den Papierkorb, echte Kopie bleibt."""
 
