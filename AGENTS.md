@@ -20,7 +20,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FUNCTIONS-OVERVIEW.
 
 | Aufgabe | Gehe zu |
 |---|---|
-| Installation, Start, Tests | [README.md](README.md); Start über `Start-SciencePDF.ps1` / `Start-SciencePDF-GroupReview.ps1` |
+| Installation, Start, Tests | [README.md](README.md); Start über `Start-SciencePDF.ps1` |
 | Aktueller Stand, offene Punkte | [docs/PROJECT-STATE.md](docs/PROJECT-STATE.md), [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Architektur- oder Vertragsfrage | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md) |
 | Modellstart/Guard-Regeln | [docs/SERVER-START-GUARD.md](docs/SERVER-START-GUARD.md) |

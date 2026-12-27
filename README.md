@@ -58,9 +58,6 @@ The review interfaces bind strictly to loopback (`127.0.0.1`), require an explic
 ```powershell
 # Book library and integrated page review (default: http://127.0.0.1:18768/)
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\Start-SciencePDF.ps1
-
-# Standalone group review for an explicit run copy (default: http://127.0.0.1:18765/)
-.\Start-SciencePDF-GroupReview.ps1 -Run .\ui-work\my-run-copy
 ```
 
 ### Run tests
