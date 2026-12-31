@@ -908,44 +908,60 @@ function prBuildCard(u,i){
   // Altbestand ohne Beleg: Region ueber das Menue („Vorschlag zurücknehmen (offen)“)
   // zuruecknehmen und neu pruefen; Freigeben bleibt bis confirmed ausgegraut.
   const edit=button('Bearbeiten',()=>editorPanel(card,u,'correct'));edit.title='Einheit bearbeiten (e)';
-  const more=el('details',undefined,'pr-more'),menu=el('div',undefined,'pr-more-menu'),toggle=el('summary','⋯');
-  toggle.setAttribute('aria-label','Weitere Aktionen');toggle.title='Weitere Aktionen';more.append(toggle,menu);
-  const section=label=>menu.append(el('p',label,'pr-menu-head'));
+  const more=el('details',undefined,'pr-more'),toggle=el('summary','⋯'),menu=el('div',undefined,'pr-more-menu');
+  toggle.setAttribute('aria-label','Weitere Aktionen');toggle.title='Weitere Aktionen';
+  toggle.setAttribute('aria-expanded','false');
+  more.append(toggle);
+  // Aufgeklappt verteilt die Karte die Optionen in Gruppen ueber ihre ganze Breite;
+  // ein zweiter Klick auf ⋯ zeigt wieder die normale Karte. Die Sichtbarkeit haengt an
+  // details[open] (CSS), damit Klick, Tastatur und Escape denselben Zustand teilen.
+  more.addEventListener('toggle',()=>{
+   toggle.setAttribute('aria-expanded',String(more.open));
+   if(more.open)prCloseMenus(more);
+  });
+  // Das Menue ist nach Zweck gruppiert (Freigabe / Bearbeiten / Einheit); jede Gruppe
+  // steht als eigene Spalte in der aufgeklappten Karte.
+  let group=menu;
+  const section=label=>{
+   group=el('section',undefined,'pr-menu-group');
+   group.append(el('p',label,'pr-menu-head'));
+   menu.append(group);return group;
+  };
   const remove=button('Entfernen',()=>{if(confirm('Einheit aus der Projektion entfernen? Historische Daten bleiben erhalten.'))return changeUnit(u,'remove_unit',{})});remove.className='pr-danger';
-  // Das Menue ist nach Zweck gruppiert (Freigabe / Region / Bearbeiten / Einheit), damit die
-  // vielen Aktionen nicht als ungeordnete Knopfwolke erscheinen.
   section('Freigabe');
-  if(['confirmed','approved','partial'].includes(u.state))menu.append(button('Freigabe zurücknehmen',()=>{
+  if(['confirmed','approved','partial'].includes(u.state))group.append(button('Freigabe zurücknehmen',()=>{
    const reason=window.prompt('Widerruf begründen (Pflicht):','');
    if(!reason||!reason.trim()){unitNote(u.id,'Widerruf nicht gesendet: Begründung fehlt (der Server verlangt sie).',true);return;}
    return changeUnit(u,'revoke',{reason:reason.trim()});
   }));
   // Zustandsmaschine: ein gespeicherter Regionsvorschlag (`proposed`) wird bestaetigt
   // (`confirmed`) und ist erst dann freigebbar. Ohne diesen Schritt bleibt er stehen.
-  if(u.state==='proposed')menu.append(button('Bestätigen (keine Freigabe)',()=>changeUnit(u,'confirm',{})));
+  if(u.state==='proposed')group.append(button('Bestätigen (keine Freigabe)',()=>changeUnit(u,'confirm',{})));
   // Zurueck auf "offen": hebt einen Vorschlag auf, damit die Region neu geprueft werden kann.
   // `unmap` verlangt serverseitig eine Begruendung (TRANSITIONS.unmap.reason).
-  if(['proposed','confirmed'].includes(u.state))menu.append(button('Vorschlag zurücknehmen (offen)',
+  if(['proposed','confirmed'].includes(u.state))group.append(button('Vorschlag zurücknehmen (offen)',
    ()=>changeUnit(u,'unmap',{reason:'Vorschlag zurückgenommen; Region wird erneut geprüft.'})));
   // Ohne Region freigeben: der einzige ehrliche Schritt fuer Einheiten, deren Quelle fehlt
   // (Huelle/Teilbox ist kein Beleg). Das Journal nennt Grund und Quittung selbst.
   if(u.state==='pending'&&u.source?.status==='missing')
-   menu.append(button('Ohne Region freigeben (Quelle fehlt, quittiert)',()=>changeUnit(u,'approve',{ack_missing_source:true})));
-  menu.append(map);
+   group.append(button('Ohne Region freigeben (Quelle fehlt, quittiert)',()=>changeUnit(u,'approve',{ack_missing_source:true})));
+  group.append(map);
   section('Bearbeiten');
-  menu.append(pane.manualButton,edit);
-  if(prClassifiable.has(u.kind))menu.append(button('Gemeinsam korrigieren',()=>jointEditor(u)));
-  menu.append(button('Danach ergänzen',()=>editorPanel(card,u,'add_unit')),pane.deriveButton);
-  for(const part of u.editable_formulas||[])menu.append(button('Formel '+part.id+' korrigieren',()=>editorPanel(card,u,'correct_member',part)));
-  if(u.kind==='table')menu.append(button('Tabellenzeile einfügen',()=>editorPanel(card,u,'insert_table_row')));
+  group.append(pane.manualButton,edit);
+  if(prClassifiable.has(u.kind))group.append(button('Gemeinsam korrigieren',()=>jointEditor(u)));
+  group.append(button('Danach ergänzen',()=>editorPanel(card,u,'add_unit')),pane.deriveButton);
+  for(const part of u.editable_formulas||[])group.append(button('Formel '+part.id+' korrigieren',()=>editorPanel(card,u,'correct_member',part)));
+  if(u.kind==='table')group.append(button('Tabellenzeile einfügen',()=>editorPanel(card,u,'insert_table_row')));
   section('Einheit');
-  menu.append(remove);
+  group.append(remove);
   // Reihenfolge nach Nutzung: Freigabe-Weg zuerst (276/315 Einheiten haben einen Kandidaten),
   // dann eigene Region, dann Textkorrektur; der Rest bleibt im Menue.
   // Leiste nach tatsaechlichem Bedarf: speichern -> bestaetigen -> freigeben.
   // Zeichnen und Textkorrektur liegen im Menue (seltener, aber jederzeit erreichbar).
   row.append(map,confirmUnit,freeze,more);
-  main.append(row,prPanelRow(u,pane,prClassifiable.has(u.kind)));
+  // Leere Gruppen (nur Kopfzeile) nehmen im Spaltenraster keinen Platz ein.
+  for(const g of [...menu.querySelectorAll('.pr-menu-group')])if(!g.querySelector('button'))g.remove();
+  main.append(row,menu,prPanelRow(u,pane,prClassifiable.has(u.kind)));
   // Metadaten bleiben lesbar, aber unterhalb von Inhalt und Aktionen.
   const notes=el('div',undefined,'pr-notes');
   if(u.section)notes.append(el('p','Abschnitt: '+u.section,'small'));
@@ -1423,6 +1439,8 @@ document.addEventListener('keydown',e=>{
 // Menues (⋯) schliessen bei Klick daneben, nach einer Menueaktion, bei Escape und beim Verlassen per Tab.
 function prCloseMenus(except=null){for(const d of document.querySelectorAll('details.pr-menu[open],details.pr-more[open]'))if(d!==except)d.open=false}
 document.addEventListener('click',e=>{
+ const cardMenu=e.target.closest?.('.pr-more-menu');
+ if(cardMenu){if(e.target.closest('button'))prCloseMenus();return}
  const inside=e.target.closest?.('details.pr-menu,details.pr-more');
  prCloseMenus(inside);
  if(inside&&e.target.closest('button'))inside.open=false;

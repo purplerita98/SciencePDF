@@ -398,22 +398,31 @@ dialog::backdrop{background:rgb(0 0 0 / 58%)}
 .pr-crop{border:1px solid var(--sp-border);border-radius:8px;background:#fff}
 /* 3. Aktionsleiste: hoechstens drei Primaeraktionen und ein Menue. */
 .pr-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--sp-border)}
-/* Aktionsmenue: echtes Dropdown am Knopf statt einer Knopfwolke ueber die ganze Karte. */
+/* Aktionsmenue: das ⋯ klappt die Optionen als Spalten ueber die Karte auf; ein zweiter
+   Klick auf ⋯ schliesst sie und zeigt wieder die normale Karte. */
 .pr-more{position:relative;margin:0 0 0 auto}
-.pr-more[open]{flex-basis:auto;order:0}
 .pr-more[open]>summary{margin-left:auto;border-color:var(--sp-accent)}
-.pr-more:not([open]) .pr-more-menu{display:none}
-.pr-more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:60;display:grid;gap:2px;
-  min-width:min(19rem,calc(100vw - 3rem));max-height:min(60dvh,30rem);overflow:auto;margin:0;padding:6px;
-  background:var(--sp-card);border:1px solid var(--sp-border);border-radius:var(--sp-radius-m);
-  box-shadow:0 18px 42px rgb(0 0 0 / 45%)}
-.pr-more-menu .pr-menu-head{margin:8px 10px 2px;font-size:10.5px;font-weight:700;letter-spacing:.06em;
+/* Das Menue steht als eigener Block unter der Aktionsleiste, verteilt die Optionen in
+   Gruppen ueber die ganze Kartenbreite und bleibt geschlossen unsichtbar. */
+.pr-card:not(:has(.pr-more[open])) .pr-more-menu{display:none}
+.pr-more-menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9.5rem,100%),1fr));
+  gap:10px 18px;align-items:start;min-width:0;margin:0 12px 6px;padding:10px 2px 2px;
+  border-top:1px solid var(--sp-hairline)}
+.pr-menu-group{display:grid;gap:2px;align-content:start;min-width:0}
+.pr-menu-group .pr-menu-head{margin:0 10px 4px;font-size:10.5px;font-weight:700;letter-spacing:.06em;
   text-transform:uppercase;color:var(--sp-text-2)}
-.pr-more-menu .pr-menu-head:first-child{margin-top:2px}
 .pr-more-menu button{justify-content:flex-start;width:100%;min-height:36px;padding:0 10px;text-align:left;
   font-weight:550;background:transparent;border-color:transparent}
 .pr-more-menu button:hover:not(:disabled){background:var(--sp-hover)}
 .pr-more-menu .pr-danger{color:var(--sp-warn)}
+/* Solange die Optionen offen sind, tritt der Karteninhalt zurueck: Kopf und Aktionsleiste
+   bleiben als Rahmen stehen. */
+.pr-card:has(.pr-more[open]) .pr-content,
+.pr-card:has(.pr-more[open]) .pr-evidence,
+.pr-card:has(.pr-more[open]) .pr-panel-block,
+.pr-card:has(.pr-more[open]) .pr-notes,
+.pr-card:has(.pr-more[open]) .pr-feedback,
+.pr-card:has(.pr-more[open]) .pr-edit{display:none}
 /* Drawer: Regionsvorschlaege und Herkunft, standardmaessig zu. */
 .pr-candidates{margin:0;border-top:1px solid var(--sp-border)}
 .pr-candidates>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;cursor:pointer;
